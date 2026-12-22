@@ -1,7 +1,9 @@
 /* 공통 값 「깊은 숲」 — 모든 화면의 색 · 글자 크기 · 모서리 · 간격은 여기 한 곳에서만 정한다. 다른 CSS 는 var(--이름) 만 쓴다
    글자 색을 바꿀 때는 놓이는 바탕과의 대비가 4.5 이상이어야 한다 (규칙: docs/디자인.md) */
 :root{
-  --font:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  /* 글씨체: 파일은 js/ui.js 가 불러옴. 받기 전이나 못 받으면 그 뒤에 적힌 것으로 보임 */
+  --font:"Pretendard Variable","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;   /* 본문 · 단추 · 칸 */
+  --font-head:"Gowun Batang",var(--font);   /* 제목 · 날짜 · 큰 숫자 */
   /* 바탕 · 글자 */
   --white:#ffffff;
   --bg:#f3f6f1;          /* 바탕 */

@@ -3,6 +3,7 @@
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs-m)/1.55 var(--font);overflow-wrap:anywhere}
 h1,h2,p{margin:0}
+h1,h2,.brand,.num,.stat b{font-family:var(--font-head)}
 h1{font-size:var(--fs-xl);line-height:1.35} h2{font-size:var(--fs-l);line-height:1.4}
 a{color:inherit}
 [hidden]{display:none!important}
