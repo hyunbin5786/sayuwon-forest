@@ -3,10 +3,10 @@
 //   GET  /  → { ok, app, api, server, db, dbRole, dbMatch, … }  지금 상태 (자료는 주지 않음)
 //   POST /  → 본문 JSON { action, token, … }  →  { ok:true, … } 또는 { ok:false, error }
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
-// 비밀 값(Secret): SETUP_KEY = 첫 관리자 등록 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
+// 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 8 };
-// 로그인: 이름 + 연락처. 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
+const INFO = { app: 'sayuwon-forest', api: 9 };
+// 로그인: 직원은 이름 + 연락처(members) · 관리자 계정은 이름 + 비밀번호(accounts). 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
 // ---------- DB 표 ----------
@@ -15,6 +15,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'member', added TEXT NOT NULL DEFAULT '', added_by TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', deleted_by TEXT NOT NULL DEFAULT '')`,
   `CREATE UNIQUE INDEX IF NOT EXISTS members_login ON members (name, phone) WHERE deleted = ''`,
+  `CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, pass TEXT NOT NULL, added TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id)`,
   `CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until TEXT NOT NULL)`,
@@ -44,6 +45,7 @@ const ADDED = [['lists', 'base', "TEXT NOT NULL DEFAULT ''"], ['member_info', 'j
 // 백업하고 테스트 DB 로 복사하는 표 = 칸 목록. 새 업무의 표를 만들면 여기에도 꼭 더한다 (로그인 기록 · 서버 표시는 넣지 않음)
 const COPY = {
   members: ['id', 'name', 'phone', 'role', 'added', 'added_by', 'updated', 'updated_by', 'deleted', 'deleted_by'],
+  accounts: ['id', 'name', 'pass', 'added', 'updated', 'updated_by'],
   lists: ['id', 'kind', 'name', 'ord', 'updated', 'deleted', 'base'],
   member_info: ['member_id', 'team_id', 'pos_id', 't_in', 't_out', 'days', 'hol_work', 'until', 'job'],
   work_months: ['ym', 'made', 'fixed', 'fixed_by'],
@@ -92,10 +94,11 @@ async function ensureTables(env) {
 const roleOf = host => (/^api\.[a-z0-9-]+\.workers\.dev$/.test(host) ? 'prod' : /^api-test\.[a-z0-9-]+\.workers\.dev$/.test(host) ? 'test' : '');
 const dbRole = async env => { const r = await env.DB.prepare(`SELECT v FROM meta WHERE k = 'db_role'`).first(); return r ? r.v : ''; };
 const markDb = (env, role) => env.DB.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES ('db_role', ?)`).bind(role);
-const hasAdmin = async env => !!(await env.DB.prepare(`SELECT 1 AS x FROM members WHERE role = 'admin' AND phone <> '' AND deleted = '' LIMIT 1`).first());
+const hasAdmin = async env => !!(await env.DB.prepare(`SELECT 1 AS x FROM members WHERE role = 'admin' AND phone <> '' AND deleted = '' UNION ALL SELECT 1 FROM accounts LIMIT 1`).first());
+const ADMINS = `(SELECT count(*) FROM members WHERE role = 'admin' AND deleted = '') + (SELECT count(*) FROM accounts)`;   // 들어올 수 있는 관리자 수 (멤버 + 관리자 계정)
 
 async function status(env, role) {
-  const o = { ok: true, ...INFO, login: LOGIN, server: role, db: 'none', dbRole: '', dbMatch: null, needAdmin: false, admin: false };
+  const o = { ok: true, ...INFO, login: LOGIN, server: role, db: 'none', dbRole: '', dbMatch: null, needAdmin: false, setup: false, admin: false };
   if (env.TEST_SYNC_KEY) o.testSync = true;
   if (!env.DB) return o;
   try {
@@ -103,7 +106,8 @@ async function status(env, role) {
     o.dbRole = await dbRole(env);
     if (o.dbRole) o.dbMatch = o.dbRole === role;
     o.admin = await hasAdmin(env);   // 로그인할 수 있는 관리자가 있는지 (배포 → 테스트 복사 전에 봄)
-    o.needAdmin = LOGIN && !!env.SETUP_KEY && o.dbMatch !== false && !o.admin;
+    o.setup = LOGIN && !!env.SETUP_KEY && o.dbMatch !== false;   // 등록 열쇠가 들어 있는 동안만 「관리자 계정 등록」 이 보임
+    o.needAdmin = o.setup && !o.admin;
     o.db = 'd1';
   } catch (e) { console.error('status', e); o.db = 'error'; }
   return o;
@@ -119,13 +123,20 @@ async function countTry(env, ip) {
   if (r && r.n > TRY_MAX) throw new Fail('too_many');
   return () => env.DB.prepare(`UPDATE attempts SET n = 0 WHERE k = ?`).bind(k).run();
 }
+const userOf = m => ({ id: m.id, name: m.name, role: m.role, ...(m.account ? { account: true } : {}) });
 async function openSession(env, m) {
   const token = random(32), expires = later(LOGIN_HOURS * 3600e3);
   await env.DB.prepare(`INSERT INTO sessions (hash, member_id, created, expires) VALUES (?, ?, ?, ?)`).bind(await sha(token), m.id, now(), expires).run();
-  return { token, expires, user: { id: m.id, name: m.name, role: m.role } };
+  return { token, expires, user: userOf(m) };
 }
 async function login(env, req, ctx) {
   const clear = await countTry(env, ctx.ip);
+  if (req.pass !== undefined) {   // 관리자 계정
+    const a = await account(env); let name = ''; try { name = cleanName(req.name).replace(/ /g, ''); } catch (e) { /* 아래에서 거절 */ }
+    if (!a || a.name.replace(/ /g, '') !== name || !(await passOk(text(req.pass), a.pass))) throw new Fail('bad_pass');
+    await clear();
+    return openSession(env, { id: ACCOUNT, name: a.name, role: 'admin', account: true });
+  }
   let name, phone; try { name = cleanName(req.name); phone = cleanPhone(req.phone); } catch (e) { throw new Fail('bad_login'); }
   const m = await env.DB.prepare(`SELECT id, name, role FROM members WHERE replace(name, ' ', '') = ? AND phone = ? AND deleted = '' ORDER BY added LIMIT 1`).bind(name.replace(/ /g, ''), phone).first();   // 이름의 빈칸은 달라도 됨 · 연락처가 빈 멤버는 cleanPhone 에서 걸림
   if (!m) throw new Fail('bad_login');
@@ -134,13 +145,45 @@ async function login(env, req, ctx) {
 }
 async function whoIs(env, token) {
   if (!/^[0-9a-f]{64}$/.test(text(token))) return null;
-  return env.DB.prepare(`SELECT m.id, m.name, m.role, s.hash FROM sessions s JOIN members m ON m.id = s.member_id
-    WHERE s.hash = ? AND s.ended = '' AND s.expires > ? AND m.deleted = ''`).bind(await sha(token), now()).first();
+  return env.DB.prepare(`SELECT m.id, m.name, m.role, m.account, s.hash FROM sessions s JOIN (SELECT id, name, role, 0 AS account FROM members WHERE deleted = '' UNION ALL SELECT id, name, 'admin', 1 FROM accounts) m ON m.id = s.member_id
+    WHERE s.hash = ? AND s.ended = '' AND s.expires > ?`).bind(await sha(token), now()).first();
+}
+
+// ---------- 관리자 계정 (하나 · 직원이 아님) ----------
+// members 와 다른 표에 두어 근무표 · 담당 고르기 · 멤버 목록에 나오지 않음. 비밀번호는 그대로 적지 않고 「횟수:소금:값」 으로 바꿔 적음
+const ACCOUNT = 'admin', PASS_ROUNDS = 10000;
+const account = env => env.DB.prepare(`SELECT name, pass FROM accounts WHERE id = ?`).bind(ACCOUNT).first();
+const cleanPass = v => { const s = text(v).normalize('NFC'); if (s.length < 8 || s.length > 64 || !/\d/.test(s) || !/\D/.test(s)) throw new Fail('weak_pass'); return s; };
+async function passHash(pass, salt, rounds) {
+  const enc = new TextEncoder(), k = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: rounds }, k, 256));
+}
+const passMake = async pass => { const salt = random(16); return `${PASS_ROUNDS}:${salt}:${await passHash(pass, salt, PASS_ROUNDS)}`; };
+const passOk = async (pass, saved) => { const [n, salt, h] = saved.split(':'); return !!pass && sameSecret(await passHash(pass.normalize('NFC'), salt, Number(n)), h); };
+const accountGet = async env => { const a = await account(env); return { account: a ? { name: a.name } : null }; };
+// 이름 · 비밀번호 정하기. 비밀번호를 비우면 그대로 둠. 비밀번호가 바뀌면 다른 곳에서 열어 둔 관리자 계정은 로그아웃됨
+async function accountSave(env, req, ctx) {
+  const name = cleanName(req.name), old = await account(env), pass = old && !text(req.pass) ? old.pass : await passMake(cleanPass(req.pass)), at = now();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO accounts (id, name, pass, added, updated, updated_by) VALUES (?1, ?2, ?3, ?4, ?4, ?5) ON CONFLICT (id) DO UPDATE SET name = ?2, pass = ?3, updated = ?4, updated_by = ?5`).bind(ACCOUNT, name, pass, at, ctx.me.name),
+    env.DB.prepare(`UPDATE sessions SET ended = ?1 WHERE member_id = ?2 AND ended = '' AND hash <> ?3 AND ?4 = 1`).bind(at, ACCOUNT, ctx.me.hash || '', old && old.pass === pass ? 0 : 1),
+  ]);
+  return { account: { name } };
 }
 
 // 첫 관리자 등록: 비밀 값 SETUP_KEY 를 아는 사람이, 관리자가 한 명도 없을 때만
 //   같은 이름의 멤버가 이미 있으면 새 줄을 만들지 않고 그 멤버에 연락처와 권한을 넣음 (근무표와 이어진 id 가 그대로)
+// pass 가 오면(지금 화면): 관리자 계정을 만들거나, 비밀번호를 잊었을 때 다시 정함. 열쇠는 Cloudflare 에 들어갈 수 있는 사람만 넣을 수 있음
 async function setup(env, req, ctx) {
+  if (req.pass !== undefined) {
+    if (text(env.SETUP_KEY).length < 12) throw new Fail('no_setup_key');
+    const clear = await countTry(env, ctx.ip);
+    if (!(await sameSecret(text(req.key).trim(), env.SETUP_KEY.trim()))) throw new Fail('bad_key');
+    await markDb(env, ctx.role).run();
+    const { account: a } = await accountSave(env, { name: req.name, pass: cleanPass(req.pass) }, { me: { name: '등록 열쇠', hash: '' } });
+    await clear();
+    return openSession(env, { id: ACCOUNT, name: a.name, role: 'admin', account: true });
+  }
   if (await hasAdmin(env)) throw new Fail('has_admin');
   if (text(env.SETUP_KEY).length < 12) throw new Fail('no_setup_key');
   const clear = await countTry(env, ctx.ip);
@@ -206,7 +249,7 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
   if ('role' in set && !ROLES.includes(set.role)) throw new Fail('bad_request');
   if ('job' in set && !JOBS.includes(set.job)) throw new Fail('bad_request');
   for (let i = 0; i < 5; i++) {
-    const [a, b, c, n] = await env.DB.batch([env.DB.prepare(`${ADMIN_ROW} WHERE m.id = ? AND m.deleted = ''`).bind(id), env.DB.prepare(`SELECT id, kind FROM lists WHERE deleted = ''`), env.DB.prepare(`SELECT id FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(set.name || '', id), env.DB.prepare(`SELECT count(*) AS n FROM members WHERE role = 'admin' AND deleted = ''`)]);
+    const [a, b, c, n] = await env.DB.batch([env.DB.prepare(`${ADMIN_ROW} WHERE m.id = ? AND m.deleted = ''`).bind(id), env.DB.prepare(`SELECT id, kind FROM lists WHERE deleted = ''`), env.DB.prepare(`SELECT id FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(set.name || '', id), env.DB.prepare(`SELECT ${ADMINS} AS n`)]);
     const old = a.results[0], has = (kind, v) => b.results.some(x => x.kind === kind && x.id === v); if (!old) throw new Fail('no_member');
     if (c.results.length) throw new Fail('same_name');
     if (set.role === 'member' && old.role === 'admin') { if (id === ctx.me.id) throw new Fail('self'); if (n.results[0].n < 2) throw new Fail('last_admin'); }
@@ -217,7 +260,7 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
     [m.t_in, m.t_out] = cleanType(`${text(m.t_in)}~${text(m.t_out)}`).split('~');
     if ((m.team_id && !has('team', m.team_id)) || (set.pos_id && !has('pos', m.pos_id))) throw new Fail('gone');
     const run = [keepRules(env),   // 읽은 뒤 다른 사람이 고쳤으면(updated 가 다르면) 둘 다 쓰지 않고 다시
-      env.DB.prepare(`UPDATE members SET name = ?1, phone = ?2, role = ?3, updated = ?4, updated_by = ?5 WHERE id = ?6 AND deleted = '' AND updated = ?7 AND (role <> 'admin' OR ?3 = 'admin' OR (SELECT count(*) FROM members WHERE role = 'admin' AND deleted = '') > 1)`).bind(m.name, m.phone, m.role, m.updated, ctx.me.name, id, old.updated),
+      env.DB.prepare(`UPDATE members SET name = ?1, phone = ?2, role = ?3, updated = ?4, updated_by = ?5 WHERE id = ?6 AND deleted = '' AND updated = ?7 AND (role <> 'admin' OR ?3 = 'admin' OR ${ADMINS} > 1)`).bind(m.name, m.phone, m.role, m.updated, ctx.me.name, id, old.updated),
       env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND updated = ?10)
         ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = ?9`).bind(id, m.team_id, m.pos_id, m.t_in, m.t_out, m.days, m.hol_work, m.until, m.job, m.updated),
       keepRules(env),
@@ -231,7 +274,7 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
 // 줄을 지우지 않고 뺀 일시를 적음. 로그인을 쓸 때: 자기 자신과 마지막 관리자는 뺄 수 없음
 async function memberDel(env, req, ctx) {
   const id = text(req.id); if (id === ctx.me.id) throw new Fail('self');
-  const r = await env.DB.prepare(`UPDATE members SET deleted = ?, deleted_by = ? WHERE id = ? AND deleted = '' AND (role <> 'admin' OR (SELECT count(*) FROM members WHERE role = 'admin' AND deleted = '') > 1)`).bind(now(), ctx.me.name, id).run();
+  const r = await env.DB.prepare(`UPDATE members SET deleted = ?, deleted_by = ? WHERE id = ? AND deleted = '' AND (role <> 'admin' OR ${ADMINS} > 1)`).bind(now(), ctx.me.name, id).run();
   if (!r.meta.changes) throw new Fail('no_member');
   return {};
 }
@@ -467,8 +510,9 @@ async function todoLists(env, req, ctx) {
     env.DB.prepare(`UPDATE todo_lists SET deleted = ?1 WHERE member_id = ?2 AND deleted = '' AND id IN (SELECT value FROM json_each(?3))`).bind(at, me, del),
     env.DB.prepare(`UPDATE todo_people SET list_id = '' WHERE member_id = ?1 AND list_id IN (SELECT value FROM json_each(?2))`).bind(me, del)]);
 }
+const staff = ctx => { if (!ctx.me.id) throw new Fail('login'); if (ctx.me.account) throw new Fail('staff_only'); };   // 관리자 계정은 직원이 아니라서 할 일이 없음
 // 고친 뒤 새 목록을 함께 돌려줌 (한 번만 다녀오게)
-const TODO = Object.fromEntries(Object.entries({ todoAdd, todoSet, todoPeople, todoDone, todoUndo, todoSkip, todoDel, todoRestore, todoSub, todoList, todoOrder, todoLists }).map(([k, fn]) => [k, async (env, req, ctx) => { if (!ctx.me.id) throw new Fail('login'); await fn(env, req, ctx); return todoGet(env, req, ctx); }]));
+const TODO = Object.fromEntries(Object.entries({ todoAdd, todoSet, todoPeople, todoDone, todoUndo, todoSkip, todoDel, todoRestore, todoSub, todoList, todoOrder, todoLists }).map(([k, fn]) => [k, async (env, req, ctx) => { staff(ctx); await fn(env, req, ctx); return todoGet(env, req, ctx); }]));
 
 // ---------- 백업 · 테스트 DB 로 복사 ----------
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -506,12 +550,12 @@ async function mirror(env, req, ctx) {
 // 새 업무의 동작은 MEMBER(로그인한 사람) 또는 ADMIN(관리자)에 더한다. 여기에 없는 동작은 모두 거절된다
 const OPEN = { login, setup, mirror };
 const MEMBER = {
-  me: async (env, req, ctx) => ({ user: { id: ctx.me.id, name: ctx.me.name, role: ctx.me.role } }),
+  me: async (env, req, ctx) => ({ user: userOf(ctx.me) }),
   workGet, workSet, workAuto, workDay, workLog, workFill: nothing, workFix: nothing,
-  todoGet: async (env, req, ctx) => { if (!ctx.me.id) throw new Fail('login'); return todoGet(env, req, ctx); }, todoTrash, ...TODO,
+  todoGet: async (env, req, ctx) => { staff(ctx); return todoGet(env, req, ctx); }, todoTrash: async (env, req, ctx) => { staff(ctx); return todoTrash(env, req, ctx); }, ...TODO,
   logout: async (env, req, ctx) => { await env.DB.prepare(`UPDATE sessions SET ended = ? WHERE hash = ?`).bind(now(), ctx.me.hash).run(); return {}; },
 };
-const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, export: exportRows };
+const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, accountGet, accountSave, export: exportRows };
 
 export async function api(req, env, { role, ip = '' }) {
   try {

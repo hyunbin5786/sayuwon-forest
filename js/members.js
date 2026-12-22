@@ -18,7 +18,7 @@
     const search = el('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', value: find, oninput: () => { find = search.value; fill(); } });
     body = el('tbody'); count = el('span', { class: 'count' });
     main.replaceChildren(
-      FR.bar(['멤버 관리 ', count], search, btn('구분', () => names('pos')), btn('근무 시간', () => names('type')), btn('멤버 추가', addOpen, 'main')),
+      FR.bar(['멤버 관리 ', count], search, btn('구분', () => names('pos')), btn('근무 시간', () => names('type')), btn('관리자 계정', accountOpen), btn('멤버 추가', addOpen, 'main')),
       FR.table(HEAD, body, 'mt'));
     fill();
   }
@@ -57,6 +57,13 @@
       await FR.call('memberSave', { name: name.value, job: job.value, phone: phone.read(), role: role.value, ...typeSet(ty.value), days: days.read(), hol_work: !!hol.value });
       d.close(); await load();
     }));
+  }
+
+  // ---------- 관리자 계정 (직원이 아닌 로그인 하나) ----------
+  async function accountOpen() {
+    let a; try { a = (await FR.call('accountGet')).account; } catch (e) { FR.toast(FR.message(e)); return; }
+    const f = FR.passFields(a ? a.name : '관리자', !!a);
+    const d = FR.dialog(FR.form(null, [el('h2', null, '관리자 계정'), f.nodes, acts(() => d.close(), '저장')], async () => { await FR.call('accountSave', f.read()); d.close(); FR.toast('저장됨'); }));
   }
 
   // ---------- 구분 · 근무 시간 목록 ----------
