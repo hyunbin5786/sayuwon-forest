@@ -2,10 +2,10 @@
 //   모양은 css/app.css · 색과 크기는 css/tokens.css · 견본은 kit.html · 규칙은 docs/디자인.md
 const FR_UI = (() => {
   // ---------- 글씨체: 본문 프리텐다드 · 제목 고운바탕 (둘 다 무료 공개 글꼴). 따로 불러와서 글꼴 서버가 느려도 화면은 바로 보임. 버전을 바꾸면 integrity 도 함께 ----------
-  for (const [href, integrity] of [
-    ['gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css', 'sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j'],
-    ['npm/@fontsource/gowun-batang@5.2.8/700.css', 'sha384-EIZic2kT4Iyqg6Rn2tm4B7Ql9xDJWopYmx3ry1RafjC/gfDHItTLBMXp6jrmkxla'],
-  ]) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', crossOrigin: 'anonymous', integrity, href: 'https://cdn.jsdelivr.net/' + href }));
+  for (const [name, version, file, integrity] of [
+    ['gh/orioncactus/pretendard', 'v1.3.9', 'dist/web/variable/pretendardvariable-dynamic-subset.min.css', 'sha384-GIdEBaqGN9mNkDkMkzMHW8EKUqtpPIe/sLj1X7DIrnc9uPtLROJgmuDlh+3rBw0j'],
+    ['npm/@fontsource/gowun-batang', '5.2.8', '700.css', 'sha384-EIZic2kT4Iyqg6Rn2tm4B7Ql9xDJWopYmx3ry1RafjC/gfDHItTLBMXp6jrmkxla'],
+  ]) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', crossOrigin: 'anonymous', integrity, href: `https://cdn.jsdelivr.net/${name}@${version}/${file}` }));
 
   // el('button', { class:'btn', onclick }, '글자', 다른 조각 …) — 글자는 늘 글자로만 들어가 안전함 (innerHTML 을 쓰지 않는다)
   const fill = (n, attrs, kids) => {
