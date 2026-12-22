@@ -29,7 +29,7 @@ const FR = (() => {
     return !!s.get('mock');
   })();
   const SITE = MAIN ? 'main' : MOCK ? 'mock' : LOCAL ? 'local' : 'test';
-  const BAND = { main: '', test: '테스트 사이트', local: '내 컴퓨터 · 테스트 DB', mock: '내 컴퓨터 · 가짜 DB' }[SITE];
+  const LABEL = { main: '', test: '테스트 사이트 · 테스트 DB', local: '내 컴퓨터 · 테스트 DB', mock: '내 컴퓨터 · 가짜 DB' }[SITE];
   const store = box(SITE);
 
   // ---------- 서버 요청 ----------
@@ -99,9 +99,9 @@ const FR = (() => {
   function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
 
   function top(user) {
-    document.querySelectorAll('.site-band,.top').forEach(n => n.remove());
+    document.querySelectorAll('.site-frame,.site-name,.top').forEach(n => n.remove());
     const parts = [];
-    if (BAND) { parts.push(el('div', { class: 'site-band' }, BAND)); document.body.classList.add('not-main'); if (!document.title.startsWith('[')) document.title = `[${SITE === 'test' ? '테스트' : BAND}] ${document.title}`; }
+    if (LABEL) { document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
     parts.push(el('header', { class: 'top' }, el('div', { class: 'top-in' }, el('a', { class: 'top-name', href: 'index.html' }, '산림생태복원'),
       user && el('span', { class: 'top-user' }, user.name),
       user && el('button', { class: 'btn', type: 'button', onclick: async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); } }, '로그아웃'))));

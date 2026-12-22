@@ -3,7 +3,7 @@
 | | 주소 |
 |---|---|
 | 배포 사이트 (실제로 쓰는 곳) | https://hyunbin5786.github.io/sayuwon-forest/ |
-| 테스트 사이트 (주황색 · 시험하는 곳) | https://hyunbin5786.github.io/sayuwon-forest/test/ |
+| 테스트 사이트 (빨간 테두리 · 시험하는 곳) | https://hyunbin5786.github.io/sayuwon-forest/test/ |
 
 두 사이트의 자료는 서로 다른 DB 에 따로 있습니다.
 
