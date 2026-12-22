@@ -158,5 +158,5 @@
     const again = () => { if (quiet()) act('todoGet').catch(() => {}); };
     document.addEventListener('visibilitychange', again); setInterval(again, 60e3);   // 다른 사람이 고친 것을 받음
     addEventListener('beforeunload', e => { if (busy || add.dirty() || [...rows.values()].some(r => r.dirty())) e.preventDefault(); });
-  });
+  }, { staff: true });
 })();

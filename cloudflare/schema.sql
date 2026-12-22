@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, name TEXT NOT NULL, pho
 -- 같은 이름 + 연락처는 한 번만 (뺀 사람은 빼고 봄)
 CREATE UNIQUE INDEX IF NOT EXISTS members_login ON members (name, phone) WHERE deleted = '';
 
+-- 관리자 계정 (하나 · 직원이 아니라서 근무표와 담당 고르기에 나오지 않음). pass = 비밀번호를 알아볼 수 없게 바꾼 값
+CREATE TABLE IF NOT EXISTS accounts (id TEXT PRIMARY KEY, name TEXT NOT NULL, pass TEXT NOT NULL, added TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '');
+
 -- 로그인 기록. 열쇠 자체가 아니라 알아볼 수 없게 바꾼 값(hash)만
 CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, member_id TEXT NOT NULL, created TEXT NOT NULL, expires TEXT NOT NULL, ended TEXT NOT NULL DEFAULT '');
 

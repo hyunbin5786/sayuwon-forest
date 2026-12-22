@@ -5,7 +5,7 @@ const FR = (() => {
   // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS) ----------
   const MENU = [
     { name: '근무일정표', href: 'work.html', icon: 'work' },
-    { name: '나의 할일', href: 'todo.html', icon: 'todo', login: true },   // login = 로그인을 쓸 때만
+    { name: '나의 할일', href: 'todo.html', icon: 'todo', staff: true },   // staff = 직원으로 로그인했을 때만 (관리자 계정에는 안 보임)
     { name: '멤버 관리', href: 'members.html', icon: 'members', admin: true },
   ];
 
@@ -37,7 +37,7 @@ const FR = (() => {
 
   // ---------- 서버 요청 ----------
   const MESSAGES = {
-    bad_login: '이름 또는 연락처가 맞지 않습니다.', too_many: '틀린 횟수가 많아 잠시 막혔습니다. 15분 뒤에 다시 해 주세요.', login: '다시 로그인해 주세요.',
+    bad_login: '이름 또는 연락처가 맞지 않습니다.', bad_pass: '이름 또는 비밀번호가 맞지 않습니다.', weak_pass: '비밀번호는 8자 이상, 글자와 숫자를 섞어 주세요.', diff_pass: '두 비밀번호가 다릅니다.', staff_only: '직원으로 로그인해야 쓸 수 있습니다.', too_many: '틀린 횟수가 많아 잠시 막혔습니다. 15분 뒤에 다시 해 주세요.', login: '다시 로그인해 주세요.',
     no_admin: '아직 관리자가 등록되지 않았습니다.', has_admin: '관리자가 이미 등록되어 있습니다.', bad_key: '등록 열쇠가 맞지 않습니다.', no_setup_key: '서버에 등록 열쇠가 없습니다.',
     bad_name: '이름을 확인해 주세요.', bad_phone: '연락처를 확인해 주세요.', dup: '이름과 연락처가 같은 멤버가 이미 있습니다.', no_member: '이미 빠진 멤버입니다.',
     changed: '그 사이 다른 사람이 고쳤습니다. 다시 열어 주세요.', same_name: '같은 이름이 이미 있습니다.', bad_time: '출근 · 퇴근 시각을 확인해 주세요.', bad_day: '날짜를 확인해 주세요.',
@@ -114,8 +114,15 @@ const FR = (() => {
     draw(); const f = form(null, [box], () => {}); f.prepend(f.querySelector('.error')); const d = dialog(title, f, { big: true }); return d;
   }
 
+  // 관리자 계정의 이름 · 비밀번호 칸 (등록 화면과 멤버 관리가 같이 씀): passFields(지금 이름, 비워도 되는지) → { nodes, read() }
+  function passFields(cur, keep) {
+    const pw = () => el('input', { type: 'password', autocomplete: 'new-password', maxlength: 64, required: !keep });
+    const name = el('input', { required: true, maxlength: 30, autocomplete: 'username', value: cur }), a = pw(), b = pw();
+    return { nodes: [FR_UI.field('이름', name), FR_UI.field(keep ? '새 비밀번호' : '비밀번호', a), FR_UI.field('비밀번호 한 번 더', b)], read: () => { if (a.value !== b.value) throw fail('diff_pass'); return { name: name.value, pass: a.value }; } };
+  }
+
   // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
-  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') : !m.login));
+  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') && !(m.staff && user.account) : !m.staff));
   function shell(user) {
     document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
     if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
@@ -132,7 +139,7 @@ const FR = (() => {
       el('div', { class: 'art' }, art.side())));
   }
 
-  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
+  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.staff = 직원만 (관리자 계정은 못 엶) · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
   async function start(draw, opt = {}) {
     const main = document.getElementById('main');
     if (opt.test && MAIN) return goHome();
@@ -147,11 +154,11 @@ const FR = (() => {
       if (e.code === 'login' || e.code === 'no_admin') { store.del('login'); return guest(); }
       main.replaceChildren(error(message(e))); return;
     }
-    if (opt.admin && user.role !== 'admin') return goHome();
+    if ((opt.admin && user.role !== 'admin') || (opt.staff && user.account)) return goHome();
     shell(user); return show(main, user);
 
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, passFields, message, start });
 })();

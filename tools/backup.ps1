@@ -2,7 +2,7 @@
 #   … -File tools\backup.ps1            지금 한 번
 #   … -File tools\backup.ps1 -Setup     지금 한 번 + 매주 수요일 9시 자동 (이 PC 가 켜져 있을 때)
 #   … -File tools\backup.ps1 -Status    걸려 있는지 · 마지막 백업     … -Unregister 자동 풀기
-# 로그인을 쓰는 동안에는 tools\my-login.json 의 name · phone (관리자)이 필요함. 같은 파일에 "backupDest" 를 적으면 저장 폴더를 바꿈 (안 적으면 내 문서\산림생태복원-백업)
+# 로그인을 쓰는 동안에는 tools\my-login.json 의 name 과 pass(관리자 계정) 또는 phone(관리자인 직원)이 필요함. 같은 파일에 "backupDest" 를 적으면 저장 폴더를 바꿈 (안 적으면 내 문서\산림생태복원-백업)
 # 백업 파일에는 이름 · 연락처가 있으므로 메일 · 메신저로 보내지 않는다. 최근 12개만 남긴다
 param([switch]$Setup, [switch]$Status, [switch]$Unregister)
 . "$PSScriptRoot\common.ps1"

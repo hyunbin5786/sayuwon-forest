@@ -18,7 +18,7 @@
     const search = el('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', value: find, oninput: () => { find = search.value; fill(); body.closest('.tb').scrollTop = 0; } });
     body = el('tbody'); count = el('span', { class: 'count' });
     main.replaceChildren(
-      FR.bar(['멤버 관리 ', count], search, btn('멤버 추가', addOpen, 'main'), btn('삭제된 멤버', trashOpen), btn('구분', () => names('pos')), btn('근무 시간', () => names('type'))),
+      FR.bar(['멤버 관리 ', count], search, btn('멤버 추가', addOpen, 'main'), btn('삭제된 멤버', trashOpen), btn('구분', () => names('pos')), btn('근무 시간', () => names('type')), btn('관리자 계정', accountOpen)),
       FR.table(HEAD, body, 'mt fix'));
     fill();
   }
@@ -62,6 +62,13 @@
   // 뺀 멤버를 보고 되살림 (지난 근무표는 그대로 · 빠져 있던 동안은 비어 있고 오늘부터 다시 채워짐 — 서버의 memberRestore)
   async function trashOpen() {
     try { const { trash } = await FR.call('memberTrash'); FR.trashList('삭제된 멤버', trash, async x => { await FR.call('memberRestore', { id: x.id }); await load(); }); } catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); }
+  }
+
+  // ---------- 관리자 계정 (직원이 아닌 로그인 하나) ----------
+  async function accountOpen() {
+    let a; try { a = (await FR.call('accountGet')).account; } catch (e) { FR.toast(FR.message(e)); return; }
+    const f = FR.passFields(a ? a.name : '관리자', !!a);
+    const d = FR.dialog('관리자 계정', FR.form(null, [f.nodes, acts('저장')], async () => { await FR.call('accountSave', f.read()); d.close(); FR.toast('저장됨'); }));
   }
 
   // ---------- 구분 · 근무 시간 목록 ----------

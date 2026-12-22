@@ -35,7 +35,8 @@ function Send-Api($sv, [string]$body) { $wc = New-Object Net.WebClient; $wc.Enco
 function Get-Why([string]$code) {
   switch ($code) {
     'bad_login'  { '로그인이 맞지 않습니다 (tools\my-login.json 의 이름 · 연락처)' }
-    'admin_only' { '관리자만 할 수 있습니다 (my-login.json 에 관리자의 이름 · 연락처를 적음)' }
+    'bad_pass'   { '로그인이 맞지 않습니다 (tools\my-login.json 의 이름 · 비밀번호)' }
+    'admin_only' { '관리자만 할 수 있습니다 (my-login.json 에 관리자의 이름과 연락처 또는 비밀번호를 적음)' }
     'no_admin'   { '아직 첫 관리자가 등록되지 않았습니다' }
     'too_many'   { '틀린 횟수가 많아 잠시 막혔습니다 (15분 뒤 다시)' }
     'bad_key'    { '테스트 서버의 TEST_SYNC_KEY 가 tools\test-sync-key.txt 와 다릅니다' }
@@ -48,14 +49,14 @@ function Read-Reply([string]$text) { $j = $text | ConvertFrom-Json; if (-not $j.
 
 # 내 로그인 파일. 없으면 빈 틀을 만들고 $null
 function Read-Login {
-  if (-not (Test-Path -LiteralPath $LoginPath)) { [IO.File]::WriteAllText($LoginPath, "{`r`n  `"name`": `"`",`r`n  `"phone`": `"`"`r`n}`r`n", (New-Object Text.UTF8Encoding $true)) }
+  if (-not (Test-Path -LiteralPath $LoginPath)) { [IO.File]::WriteAllText($LoginPath, "{`r`n  `"name`": `"`",`r`n  `"phone`": `"`",`r`n  `"pass`": `"`"`r`n}`r`n", (New-Object Text.UTF8Encoding $true)) }
   try { $c = Get-Content -LiteralPath $LoginPath -Raw -Encoding UTF8 | ConvertFrom-Json } catch { $c = $null }
-  if ($c -and $c.name -and $c.phone) { return $c }
-  Write-Host "메모장으로 열어 관리자의 이름(name)과 연락처(phone)를 따옴표 안에 적고 저장한 뒤 다시 실행해 주세요: $LoginPath"
+  if ($c -and $c.name -and ($c.phone -or $c.pass)) { return $c }
+  Write-Host "메모장으로 열어 관리자의 이름(name)과, 관리자 계정이면 비밀번호(pass) · 직원이면 연락처(phone)를 따옴표 안에 적고 저장한 뒤 다시 실행해 주세요: $LoginPath"
   return $null
 }
 # 서버가 로그인을 쓰지 않으면(login = false) 로그인 없이 읽음 → 빈 열쇠
-function Open-Session($sv, $login) { if (-not $login) { return '' }; return (Read-Reply (Send-Api $sv (@{ action = 'login'; name = [string]$login.name; phone = [string]$login.phone } | ConvertTo-Json -Compress))).token }
+function Open-Session($sv, $login) { if (-not $login) { return '' }; return (Read-Reply (Send-Api $sv ($(if ($login.pass) { @{ action = 'login'; name = [string]$login.name; pass = [string]$login.pass } } else { @{ action = 'login'; name = [string]$login.name; phone = [string]$login.phone } }) | ConvertTo-Json -Compress))).token }
 function Close-Session($sv, [string]$token) { if ($token) { try { Send-Api $sv ('{"action":"logout","token":"' + $token + '"}') | Out-Null } catch {} } }
 
 # 표 하나를 끝까지 읽음. 묶음마다 $each 에 줄들의 글자(JSON)를 줌 · 돌려주는 것 = 줄 수
