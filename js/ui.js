@@ -21,6 +21,7 @@ const FR_UI = (() => {
     members: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.6-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
     log: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', leaf: 'M12 21v-9M12 15c-5 0-7-3-7-7 5 0 7 3 7 7zM12 12c0-5 3-8 8-8 0 5-3 8-8 8z', photo: 'M4 7h4l2-3h4l2 3h4v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     map: 'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13', box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+    todo: 'M4 5h16v14H4zM8 12l3 3 5-6', repeat: 'M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5', down: 'M6 9l6 6 6-6', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
     fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
   };
   const icon = name => svg('svg', { class: 'ic', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] || ICONS.leaf }));
@@ -71,6 +72,89 @@ const FR_UI = (() => {
     i.read = () => { const d = digits(i.value); return d.length < 4 ? '' : d; }; return i;
   }
 
+  // 칸 바로 아래에 뜨는 작은 상자: pop(칸, 내용, 닫힌 뒤) → 닫기. 바깥을 누르거나 Esc 로 닫힘. 창 안에서도 됨
+  let popClose = null;
+  function pop(anchor, content, onclose) {
+    if (popClose) popClose();
+    const p = el('div', { class: 'pop', popover: 'manual' }, content); anchor.after(p); if (p.showPopover) p.showPopover();
+    const place = () => { if (!anchor.isConnected) return close(); const r = anchor.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, H = innerHeight; p.style.left = Math.max(8, Math.min(r.left, document.documentElement.clientWidth - w - 8)) + 'px'; p.style.top = (r.bottom + h + 12 > H && r.top - h - 4 >= 8 ? r.top - h - 4 : Math.max(8, Math.min(r.bottom + 4, H - h - 8))) + 'px'; };
+    const inside = n => p.contains(n) || anchor.contains(n), out = e => { if (!inside(e.target)) close(); }, leave = e => { if (e.relatedTarget && !inside(e.relatedTarget)) close(); };
+    const key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); anchor.focus(); } };
+    const on = [[document, 'pointerdown', out, true], [document, 'keydown', key, true], [document, 'focusout', leave, true], [window, 'scroll', place, true], [window, 'resize', place, false]];
+    function close(esc) { if (popClose !== close) return; popClose = null; on.forEach(([n, t, f, c]) => n.removeEventListener(t, f, c)); p.remove(); if (onclose) onclose(esc === true); }
+    popClose = close; on.forEach(([n, t, f, c]) => n.addEventListener(t, f, c)); place(); return close;
+  }
+
+  // 날짜 (글자 YYYY-MM-DD · 비면 없음): date('마감일', '2026-12-22', 바뀌면, { none: '마감일 없음' }) → .read() · .put(값)
+  //   누르면 달력 · 다시 누르거나 숫자를 치면 직접 입력 (12/5 · 1205 · 25 · 2026-12-05). none 이 없으면 비울 수 없음
+  const DOW = '일월화수목금토', iso = t => t.toISOString().slice(0, 10), utc = d => new Date(d + 'T00:00:00Z'), korToday = () => iso(new Date(Date.now() + 9 * 3600e3));
+  const dateText = d => (d ? `${d} (${DOW[utc(d).getUTCDay()]})` : '');
+  function readDate(s) {
+    const now = korToday(), t = s.replace(/\(.*$/, '').trim(), n = t.split(/\D+/).filter(Boolean), d = n.length === 1 ? n[0] : ''; let y, m, a;
+    if (n.length === 3) [y, m, a] = n; else if (n.length === 2) [m, a] = n; else if (d.length === 8) [y, m, a] = [d.slice(0, 4), d.slice(4, 6), d.slice(6)]; else if (d.length === 6) [y, m, a] = [d.slice(0, 2), d.slice(2, 4), d.slice(4)]; else if (d.length === 4 || d.length === 3) [m, a] = [d.slice(0, -2), d.slice(-2)]; else if (d.length) [y, m, a] = [now.slice(0, 4), now.slice(5, 7), d]; else return null;
+    const make = Y => { const v = `${Y}-${String(m).padStart(2, '0')}-${String(a).padStart(2, '0')}`, x = utc(v); return !Number.isNaN(+x) && iso(x) === v ? v : null; };
+    if (y) return make(y.length === 2 ? '20' + y : y);
+    const v = make(now.slice(0, 4)); return !v || (Date.parse(now) - Date.parse(v)) / 864e5 > 90 ? make(+now.slice(0, 4) + 1) : v;   // 해를 적지 않았고 석 달 넘게 지난 날이면 내년
+  }
+  function date(label, cur, onchange, { none } = {}) {
+    let val = cur || '', close = null, typed = false, view;
+    const set = v => { const was = val; val = v; typed = false; i.value = dateText(v); if (v !== was) { i.dispatchEvent(new CustomEvent('pick')); if (onchange) onchange(v); } };
+    const commit = () => { if (!typed) return; const s = i.value.trim(), v = s ? readDate(s) : none ? '' : null; if (v == null) { toast('날짜를 확인해 주세요.'); set(val); } else set(v); };
+    const choose = v => { set(v); if (close) close(); i.focus({ preventScroll: true }); };
+    function calendar() {
+      const box = el('div', { class: 'calpop' }), draw = to => {
+        const [y, m] = view.split('-').map(Number), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), go = k => { view = iso(new Date(Date.UTC(y, m - 1 + k, 1))).slice(0, 7); draw(); }, now = korToday();
+        box.replaceChildren(el('div', { class: 'row' }, iconBtn('left', '지난달', () => go(-1)), el('b', null, `${y}년 ${m}월`), iconBtn('right', '다음 달', () => go(1))),
+          el('div', { class: 'grid', onkeydown: e => { const k = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]; if (!k || !e.target.dataset.d) return; e.preventDefault(); const t = utc(e.target.dataset.d); t.setUTCDate(t.getUTCDate() + k); view = iso(t).slice(0, 7); draw(iso(t)); } },
+            [...DOW].map((w, k) => el('span', { class: k ? k === 6 ? 'sat' : '' : 'sun' }, w)), Array.from({ length: utc(view + '-01').getUTCDay() }, () => el('i')),
+            Array.from({ length: n }, (_, k) => { const d = `${view}-${String(k + 1).padStart(2, '0')}`, w = utc(d).getUTCDay(); return el('button', { type: 'button', 'data-d': d, class: [w === 0 && 'sun', w === 6 && 'sat', d === now && 'today'].filter(Boolean).join(' '), 'aria-label': dateText(d), 'aria-pressed': String(d === val), onclick: () => choose(d) }, String(k + 1)); })),
+          el('div', { class: 'row' }, btn('오늘', () => choose(now)), none && btn('없음', () => choose(''))));
+        if (to) box.querySelector(`[data-d="${to}"]`).focus();
+      }; view = (val || korToday()).slice(0, 7); draw(); return box;
+    }
+    const open = () => { if (!close && !i.disabled) { close = pop(i, calendar(), esc => { close = null; if (esc) { typed = false; i.value = dateText(val); } else commit(); i.inputMode = 'none'; }); i.select(); } };
+    const i = el('input', { class: 'date', type: 'text', inputmode: 'none', autocomplete: 'off', maxlength: 20, 'aria-label': label, placeholder: none || '',
+      onclick: () => { if (!close) open(); else if (!typed) { typed = true; i.inputMode = 'numeric'; i.value = val; i.blur(); i.focus(); i.select(); } },
+      oninput: () => { typed = true; }, onblur: e => { if (!close) commit(); },
+      onkeydown: e => { if (e.key === 'Enter') { if (typed || close) { e.preventDefault(); commit(); if (close) close(); } } else if (e.key === 'ArrowDown') { e.preventDefault(); open(); const b = i.nextSibling && i.nextSibling.querySelector('[aria-pressed=true],.today,[data-d]'); if (b) b.focus(); } } });
+    i.value = dateText(val); i.read = () => { commit(); return val; }; i.put = v => { if (typed || close) return; val = v || ''; i.value = dateText(val); }; return i;
+  }
+
+  // 담당 고르기 (여러 명 · 한 명 이상): people('담당', [{ id, name, deleted }], ['id'], (고른 id, 더한 id, 뺀 id) => …) → .put(멤버, 고른 id, 내 id)
+  function people(label, all, cur, onchange) {
+    let L = all, ids = cur, me = '';
+    const b = el('button', { class: 'btn people', type: 'button', onclick: () => {
+      const boxes = L.filter(m => !m.deleted || ids.includes(m.id)).map(m => el('input', { type: 'checkbox', value: m.id, checked: ids.includes(m.id) })), names = boxes.map(c => el('label', { class: 'check' }, c, text(c.value)));
+      if (open) return open(); b.setAttribute('aria-expanded', 'true');
+      open = pop(b, el('div', { class: 'peoplepop', role: 'group', 'aria-label': label }, names), esc => {
+        open = null; b.setAttribute('aria-expanded', 'false'); const v = boxes.filter(c => c.checked).map(c => c.value), plus = v.filter(x => !ids.includes(x)), minus = ids.filter(x => !v.includes(x));
+        if (esc || (!plus.length && !minus.length)) return; if (!v.length) return toast('담당은 한 명 이상이어야 합니다.'); ids = [...ids.filter(x => v.includes(x)), ...plus]; draw(); onchange(ids, plus, minus);
+      });
+      if (boxes[0]) boxes[0].focus();
+    } }); let open = null;
+    const text = id => { const m = L.find(x => x.id === id); return id === me ? `${m ? m.name : ''} (나)` : m ? m.name : '?'; }, draw = () => { const t = ids.map(id => (id === me ? '나' : text(id))).join(', '); b.replaceChildren(icon('members'), el('span', null, t)); b.title = t; b.setAttribute('aria-label', `${label} ${t}`); };
+    b.put = (m, v, who) => { if (open) return; L = m; ids = v; me = who || ''; draw(); }; b.read = () => ids; draw(); return b;
+  }
+
+  // 끌어서 순서 바꾸기: 줄마다 grip('순서') 를 넣고 sortable(줄을 담은 상자, { can: (줄, 넘어갈 줄) => 될지, done: 줄 => 바뀐 뒤 }). 키보드는 손잡이에서 ↑ ↓
+  const grip = label => { const b = iconBtn('grip', label); b.classList.add('grip'); return b; };
+  function sortable(box, { can = () => true, done } = {}) {
+    const rowOf = n => { while (n && n.parentNode !== box) n = n.parentNode; return n; };
+    const step = (it, up) => { const o = up ? it.previousElementSibling : it.nextElementSibling; if (!o || !can(it, o)) return false; if (up) o.before(it); else o.after(it); return true; };
+    box.addEventListener('keydown', e => { const g = e.target.closest('.grip'); if (!g || !/^Arrow(Up|Down)$/.test(e.key)) return; e.preventDefault(); const it = rowOf(g); if (step(it, e.key === 'ArrowUp')) { g.focus(); if (done) done(it); } });
+    box.addEventListener('pointerdown', e => {
+      const g = e.target.closest('.grip'); if (!g || e.button) return; e.preventDefault();
+      const it = rowOf(g), first = it.nextElementSibling, at = document.activeElement; let y = e.clientY, on = true; if (at && at !== document.body && at.blur) at.blur();
+      it.classList.add('dragging');
+      const mid = n => { const r = n.getBoundingClientRect(); return r.top + r.height / 2; };
+      const fit = () => { for (let n = 0, p; n < 200; n++) { if ((p = it.previousElementSibling) && y < mid(p) && step(it, true)) continue; if ((p = it.nextElementSibling) && y > mid(p) && step(it, false)) continue; break; } };
+      const roll = () => { if (!on) return; const d = y < 70 ? -8 : y > innerHeight - 70 ? 8 : 0; if (d) { scrollBy(0, d); fit(); } requestAnimationFrame(roll); };
+      const move = v => { if (v.pointerId === e.pointerId) { y = v.clientY; fit(); } };
+      const end = v => { if (v.pointerId !== e.pointerId) return; on = false; it.classList.remove('dragging'); for (const t of ['pointermove', 'pointerup', 'pointercancel']) document.removeEventListener(t, t === 'pointermove' ? move : end); if (it.nextElementSibling !== first && done) done(it); };
+      document.addEventListener('pointermove', move); document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end); requestAnimationFrame(roll);
+    });
+  }
+
   // ---------- 보여 주는 조각 ----------
   const STATES = { 완료: '', '진행 중': 'info', 대기: 'wait', 지연: 'red' };
   const tag = (text, cls) => el('span', { class: 'tag ' + (cls ?? STATES[text] ?? '') }, text);   // 상태 이름이면 색이 저절로
@@ -93,5 +177,5 @@ const FR_UI = (() => {
   // 잠깐 떴다 사라지는 알림
   function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
 
-  return { el, icon, art, btn, iconBtn, field, select, days, phone, phoneText, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast };
+  return { el, icon, art, btn, iconBtn, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast };
 })();

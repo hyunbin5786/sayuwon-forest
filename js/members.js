@@ -61,19 +61,12 @@
 
   // ---------- 구분 · 근무 시간 목록 ----------
   function names(kind) {
-    const type = kind === 'type', label = type ? '근무 시간' : '구분', del = [], rows = new Map(), box = el('div', { class: 'names' });
-    const add = x => {
-      const [a, z] = type && x ? x.name.split('~') : ['08:00', '18:00'];
-      const nm = el('input', { required: true, maxlength: 30, autocomplete: 'off', 'aria-label': `${label} 이름`, value: x ? x.name : '' }), tin = el('input', { type: 'time', required: true, 'aria-label': '출근', value: a }), tout = el('input', { type: 'time', required: true, 'aria-label': '퇴근', value: z });
-      const r = el('div', { class: 'name' }, type ? [tin, '~', tout] : nm,
-        !type && FR.iconBtn('up', '위로', () => { if (r.previousElementSibling) r.previousElementSibling.before(r); }),
-        trash(`${label} 빼기`, () => { if (x) del.push(x.id); rows.delete(r); r.remove(); }));
-      rows.set(r, () => ({ id: x ? x.id : '', name: type ? `${tin.value}~${tout.value}` : nm.value }));
-      box.append(r); return type ? tin : nm;
+    const type = kind === 'type', save = async (items, del) => { await FR.call('listSave', { kind, items, del }); await load(); };
+    const make = x => {
+      const [a, z] = x ? x.name.split('~') : ['08:00', '18:00'], tin = el('input', { type: 'time', required: true, 'aria-label': '출근', value: a }), tout = el('input', { type: 'time', required: true, 'aria-label': '퇴근', value: z });
+      return { nodes: [tin, '~', tout], first: tin, read: () => `${tin.value}~${tout.value}` };
     };
-    live(type ? D.types : D.pos).forEach(add);
-    const d = FR.dialog(FR.form(null, [el('h2', null, label), box, btn([FR.icon('plus'), label], () => add(null).focus(), 'wide'), acts(() => d.close(), '저장')],
-      async () => { await FR.call('listSave', { kind, del, items: [...box.children].map(r => rows.get(r)()) }); d.close(); await load(); }));
+    FR.listEdit(type ? '근무 시간' : '구분', live(type ? D.types : D.pos), save, type ? { make, sort: false } : {});
   }
 
   FR.start(box => {

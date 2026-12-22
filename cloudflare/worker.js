@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 첫 관리자 등록 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 7 };
+const INFO = { app: 'sayuwon-forest', api: 8 };
 // 로그인: 이름 + 연락처. 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -26,6 +26,16 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, pos_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, day))`,
   `CREATE TABLE IF NOT EXISTS work_log (id TEXT PRIMARY KEY, ym TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS work_log_ym ON work_log (ym, at)`,
+  `CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, name TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', repeat TEXT NOT NULL DEFAULT '', made TEXT NOT NULL, made_by TEXT NOT NULL, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', deleted_by TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS todos_made ON todos (made_by)`,
+  `CREATE TABLE IF NOT EXISTS todo_people (todo_id TEXT NOT NULL, member_id TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT '', ord INTEGER NOT NULL DEFAULT 0, added TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', PRIMARY KEY (todo_id, member_id))`,
+  `CREATE INDEX IF NOT EXISTS todo_people_member ON todo_people (member_id)`,
+  `CREATE TABLE IF NOT EXISTS todo_subs (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, name TEXT NOT NULL, done TEXT NOT NULL DEFAULT '', done_by TEXT NOT NULL DEFAULT '', made TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS todo_subs_todo ON todo_subs (todo_id)`,
+  `CREATE TABLE IF NOT EXISTS todo_done (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, day TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, by_id TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', undone TEXT NOT NULL DEFAULT '')`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS todo_done_once ON todo_done (todo_id, day) WHERE undone = ''`,
+  `CREATE TABLE IF NOT EXISTS todo_lists (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '')`,
+  `CREATE INDEX IF NOT EXISTS todo_lists_member ON todo_lists (member_id)`,
 ];
 // 처음부터 있는 구분 하나와 근무 시간 넷 (고치거나 빼도 됨 · 뺀 것은 다시 생기지 않음)
 const SEED = `INSERT OR IGNORE INTO lists (id, kind, name) VALUES ('pos0', 'pos', '근무'), ('typeA', 'type', '08:00~18:00'), ('typeB', 'type', '08:30~18:30'), ('typeC', 'type', '09:00~18:00'), ('typeD', 'type', '08:00~17:00')`;
@@ -41,6 +51,11 @@ const COPY = {
   work_entries: ['day', 'member_id', 'pos_id', 't_in', 't_out', 'leave', 'updated', 'auto'],
   work_rules: ['id', 'day', 't_in', 't_out', 'days', 'hol_work', 'pos_id'],
   work_log: ['id', 'ym', 'at', 'who', 'what', 'reason'],
+  todos: ['id', 'name', 'memo', 'due', 'repeat', 'made', 'made_by', 'updated', 'deleted', 'deleted_by'],
+  todo_people: ['todo_id', 'member_id', 'list_id', 'ord', 'added', 'deleted'],
+  todo_subs: ['id', 'todo_id', 'name', 'done', 'done_by', 'made', 'deleted'],
+  todo_done: ['id', 'todo_id', 'day', 'at', 'by_id', 'who', 'undone'],
+  todo_lists: ['id', 'member_id', 'name', 'ord', 'updated', 'deleted'],
 };
 
 const LOGIN_HOURS = 24;    // 로그인이 이어지는 시간
@@ -348,6 +363,113 @@ async function workDay(env, req, ctx) {
 const nothing = async () => ({});   // 예전 화면에 남아 있는 「만들기 · 채우기(workFill)」 · 「확정(workFix)」: 받기만 하고 아무것도 하지 않음
 const workLog = async (env, req) => ({ log: await all(env, `SELECT at, who, what, reason FROM work_log WHERE ym = ? ORDER BY at DESC LIMIT 300`, cleanYm(req.ym)) });
 
+// ---------- 나의 할일 ----------
+// 할 일(todos) 한 줄을 담당(todo_people) 여러 명이 함께 봄. 내가 담당이거나 내가 만든 것만 주고 고칠 수 있음
+//   due    = 마감일 (비면 없음). 반복이 있으면 「이 날부터」
+//   repeat = '' · 'd' 매일 · 'w135' 매주 월수금 · 'm31' 매달 31일 (없는 날은 그달 마지막 날)
+//   완료(todo_done) 한 줄 = 끝낸 하루. day = 반복은 그 날짜 · 아니면 빈칸. 되돌리면 undone 에 일시 (줄은 남음)
+//   세부 할 일(todo_subs)의 done = 체크한 날짜. 반복은 날짜가 넘어가면 저절로 풀림 · 반복이 아니면 'x'
+//   구분(todo_lists)과 끈 순서(todo_people 의 list_id · ord)는 사람마다 따로
+const DAY = 864e5, dayNo = d => Math.round(Date.parse(d) / DAY), noDay = n => new Date(n * DAY).toISOString().slice(0, 10), LOOK = 400;   // LOOK = 못 한 지난 날을 거슬러 찾는 날 수
+const cleanRepeat = v => { const r = text(v); if (r === '' || r === 'd') return r; if (/^w[0-6]+$/.test(r)) return 'w' + cleanDays(r.slice(1)); if (/^m([1-9]|[12]\d|3[01])$/.test(r)) return r; throw new Fail('bad_request'); };
+const cleanTodo = v => { const s = text(v).replace(/\s+/g, ' ').trim(); if (!s || s.length > 200) throw new Fail('bad_todo'); return s; };
+const cleanMemo = v => { const s = text(v).replace(/\r\n/g, '\n').trim(); if (s.length > 5000) throw new Fail('bad_memo'); return s; };
+// 반복하는 날들을 a 부터 b 까지 (날 번호로)
+function turns(repeat, a, b) {
+  const out = []; if (a > b) return out;
+  if (repeat[0] === 'm') { const want = +repeat.slice(1), t = new Date(a * DAY); for (let y = t.getUTCFullYear(), m = t.getUTCMonth(); ; m++) { const n = Date.UTC(y, m, Math.min(want, new Date(Date.UTC(y, m + 1, 0)).getUTCDate())) / DAY; if (n > b) return out; if (n >= a) out.push(n); } }
+  for (let n = a; n <= b; n++) if (repeat === 'd' || repeat.includes(String((n + 4) % 7))) out.push(n);   // 1970-01-01 = 목요일(4)
+  return out;
+}
+// 지금 보일 날: 오늘 할 날이고 아직 안 했으면 오늘 · 아니면 가장 이른 못 한 지난 날 · 없으면 다음 날. more = 그 밖에 못 한 지난 날 수
+function current(repeat, due, done) {
+  const t = dayNo(today()), start = dayNo(due), past = turns(repeat, Math.max(start, t - LOOK), t).filter(n => !done.has(noDay(n)));
+  if (past.length) { const now = past[past.length - 1] === t ? t : past[0]; return { day: noDay(now), more: past.length - 1 }; }
+  return { day: noDay(turns(repeat, Math.max(start, t + 1), Math.max(start, t + 1) + LOOK).find(n => !done.has(noDay(n))) ?? t), more: 0 };
+}
+const MINE = `(t.made_by = ?1 OR EXISTS (SELECT 1 FROM todo_people p WHERE p.todo_id = t.id AND p.member_id = ?1 AND p.deleted = ''))`;
+const mine = async (env, ctx, id, gone) => { const t = await env.DB.prepare(`SELECT t.* FROM todos t WHERE t.id = ?2 AND t.deleted ${gone ? '<>' : '='} '' AND ${MINE}`).bind(ctx.me.id, text(id)).first(); if (!t) throw new Fail('no_todo'); return t; };
+
+async function todoGet(env, req, ctx) {
+  const me = ctx.me.id, t0 = new Date(Date.parse(today()) - 9 * 3600e3).toISOString();   // 한국의 오늘 0시
+  const T = `FROM todos t WHERE t.deleted = '' AND ${MINE} AND (t.repeat <> '' OR t.id = ?3 OR NOT EXISTS (SELECT 1 FROM todo_done d WHERE d.todo_id = t.id AND d.day = '' AND d.undone = '' AND d.at < ?2))`;   // 어제까지 끝낸 것은 빼고
+  const q = sql => env.DB.prepare(sql).bind(me, t0, text(req.open)), IN = `IN (SELECT t.id ${T})`;
+  const [L, P, S, D, G, M] = (await env.DB.batch([q(`SELECT t.* ${T} ORDER BY t.made DESC, t.rowid DESC`), q(`SELECT todo_id, member_id, list_id, ord FROM todo_people WHERE deleted = '' AND todo_id ${IN} ORDER BY added, rowid`), q(`SELECT id, todo_id, name, done, done_by FROM todo_subs WHERE deleted = '' AND todo_id ${IN} ORDER BY made, rowid`),
+    q(`SELECT id, todo_id, day, at, who FROM todo_done WHERE undone = '' AND todo_id ${IN} ORDER BY at DESC`), env.DB.prepare(`SELECT id, name FROM todo_lists WHERE member_id = ? AND deleted = '' ORDER BY ord, rowid`).bind(me), env.DB.prepare(`SELECT id, name, deleted FROM members ORDER BY name, id`)])).map(r => r.results);
+  const group = (A, k) => { const m = new Map(); for (const x of A) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k]).push(x); } return id => m.get(id) || []; }, people = group(P, 'todo_id'), subs = group(S, 'todo_id'), dones = group(D, 'todo_id');
+  const todos = [], done = [];
+  for (const t of L) {
+    const pp = people(t.id), my = pp.find(p => p.member_id === me), dd = dones(t.id), end = !t.repeat && dd.find(d => d.day === '');
+    const cur = t.repeat ? current(t.repeat, t.due, new Set(dd.map(d => d.day))) : { day: t.due, more: 0 }, key = t.repeat ? cur.day : 'x';
+    const o = { id: t.id, name: t.name, memo: t.memo, due: t.due, repeat: t.repeat, day: cur.day, more: cur.more, made_by: t.made_by, people: pp.map(p => p.member_id), mine: !!my, list: my && G.some(g => g.id === my.list_id) ? my.list_id : '', ord: my ? my.ord : 0, subs: subs(t.id).map(s => ({ id: s.id, name: s.name, done: s.done === key, who: s.done === key ? s.done_by : '' })) };
+    if (!end) todos.push(o);
+    for (const d of dd) if (d.at >= t0 || (end && t.id === req.open)) done.push({ id: d.id, todo: t.id, name: t.name, day: d.day, at: d.at, who: d.who });
+  }
+  return { today: today(), me, todos, done: done.sort((a, b) => (a.at < b.at ? 1 : -1)), lists: G, members: M.filter(m => !m.deleted || P.some(p => p.member_id === m.id) || L.some(t => t.made_by === m.id)) };
+}
+const liveMembers = async (env, ids) => { const L = [...new Set((Array.isArray(ids) ? ids : []).map(text))]; if (L.length > 90) throw new Fail('bad_request'); if (L.length && (await all(env, `SELECT id FROM members WHERE deleted = '' AND id IN (SELECT value FROM json_each(?))`, JSON.stringify(L))).length !== L.length) throw new Fail('no_member'); return L; };
+const joinTodo = (env, id, ids, at, list, me) => env.DB.prepare(`INSERT INTO todo_people (todo_id, member_id, list_id, added) SELECT ?1, value, CASE WHEN value = ?4 THEN ?5 ELSE '' END, ?3 FROM json_each(?2) WHERE true ON CONFLICT (todo_id, member_id) DO UPDATE SET deleted = '' WHERE deleted <> ''`).bind(id, JSON.stringify(ids), at, me || '', list || '');
+async function todoAdd(env, req, ctx) {
+  const id = random(8), at = now(), ids = await liveMembers(env, req.people), name = cleanTodo(req.name), due = req.due ? cleanDay(req.due) : ''; if (!ids.length) throw new Fail('need_person');
+  await env.DB.batch([env.DB.prepare(`INSERT INTO todos (id, name, due, made, made_by, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?4)`).bind(id, name, due, at, ctx.me.id), joinTodo(env, id, ids, at, text(req.list), ctx.me.id)]);
+}
+// 칸 고치기: set = 새 값 · was = 화면이 보던 값. 그 사이 다른 사람이 같은 칸을 고쳤으면 쓰지 않고 changed (다른 칸은 서로 상관없음)
+const TODO_CELLS = { name: cleanTodo, memo: cleanMemo, due: v => (v ? cleanDay(v) : ''), repeat: cleanRepeat };
+async function todoSet(env, req, ctx) {
+  const t = await mine(env, ctx, req.id), set = req.set && typeof req.set === 'object' ? req.set : {}, was = req.was && typeof req.was === 'object' ? req.was : {}, keys = Object.keys(set); if (!keys.length || keys.some(k => !own(TODO_CELLS, k))) throw new Fail('bad_request');
+  const v = Object.fromEntries(keys.map(k => [k, TODO_CELLS[k](set[k])])), end = v.repeat ?? t.repeat, at = now();
+  if (end && !(v.due ?? t.due)) throw new Fail('need_day');
+  const run = [env.DB.prepare(`UPDATE todos SET ${keys.map(k => `${k} = ?`).join(', ')}, updated = ? WHERE id = ? AND deleted = '' AND ${keys.map(k => `${k} = ?`).join(' AND ')}`).bind(...keys.map(k => v[k]), at, t.id, ...keys.map(k => text(was[k])))];
+  if ('due' in v) run.push(env.DB.prepare(`UPDATE todo_people SET ord = 0 WHERE todo_id = ?1 AND EXISTS (SELECT 1 FROM todos WHERE id = ?1 AND updated = ?2)`).bind(t.id, at));   // 날짜가 바뀌면 그 날의 맨 위로
+  if (!(await env.DB.batch(run))[0].meta.changes) throw new Fail('changed');
+}
+// 담당 더하고 빼기: 더할 사람 · 뺄 사람만 보내므로 두 사람이 함께 고쳐도 서로 지우지 않음. 한 명은 남아야 함
+async function todoPeople(env, req, ctx) {
+  const t = await mine(env, ctx, req.id), add = await liveMembers(env, req.add), del = JSON.stringify((Array.isArray(req.del) ? req.del : []).map(text).slice(0, 90)), run = [];
+  if (add.length) run.push(joinTodo(env, t.id, add, now()));
+  run.push(env.DB.prepare(`UPDATE todo_people SET deleted = ?1 WHERE todo_id = ?2 AND deleted = '' AND member_id IN (SELECT value FROM json_each(?3)) AND EXISTS (SELECT 1 FROM todo_people x WHERE x.todo_id = ?2 AND x.deleted = '' AND x.member_id NOT IN (SELECT value FROM json_each(?3)))`).bind(now(), t.id, del));
+  const r = await env.DB.batch(run); if (del !== '[]' && !r[r.length - 1].meta.changes && (await env.DB.prepare(`SELECT 1 AS x FROM todo_people WHERE todo_id = ? AND deleted = '' AND member_id IN (SELECT value FROM json_each(?))`).bind(t.id, del).first())) throw new Fail('need_person');
+}
+// 끝내기: day = 화면에 보이던 날 (반복이 아니면 빈칸). 두 사람이 함께 눌러도 한 줄
+async function todoDone(env, req, ctx) {
+  const t = await mine(env, ctx, req.id), day = req.day ? cleanDay(req.day) : ''; if (!t.repeat !== !day) throw new Fail('changed');
+  if (day && (day < t.due || !turns(t.repeat, dayNo(day), dayNo(day)).length)) throw new Fail('changed');
+  await env.DB.prepare(`INSERT OR IGNORE INTO todo_done (id, todo_id, day, at, by_id, who) VALUES (?, ?, ?, ?, ?, ?)`).bind(random(8), t.id, day, now(), ctx.me.id, ctx.me.name).run();
+}
+async function todoUndo(env, req, ctx) {
+  const d = await env.DB.prepare(`SELECT todo_id FROM todo_done WHERE id = ?`).bind(text(req.id)).first(); await mine(env, ctx, d && d.todo_id);
+  await env.DB.prepare(`UPDATE todo_done SET undone = ? WHERE id = ? AND undone = ''`).bind(now(), text(req.id)).run();
+}
+// 반복에서 못 한 지난 날을 모두 넘김: 「이 날부터」 를 오늘로. 끝낸 기록은 그대로
+async function todoSkip(env, req, ctx) { const t = await mine(env, ctx, req.id); if (t.repeat && t.due < today()) await env.DB.prepare(`UPDATE todos SET due = ?, updated = ? WHERE id = ? AND due = ?`).bind(today(), now(), t.id, t.due).run(); }
+async function todoDel(env, req, ctx) { const t = await mine(env, ctx, req.id); await env.DB.prepare(`UPDATE todos SET deleted = ?, deleted_by = ? WHERE id = ? AND deleted = ''`).bind(now(), ctx.me.name, t.id).run(); }
+async function todoRestore(env, req, ctx) { const t = await mine(env, ctx, req.id, true); await env.DB.prepare(`UPDATE todos SET deleted = '', deleted_by = '', updated = ? WHERE id = ?`).bind(now(), t.id).run(); }
+const todoTrash = async (env, req, ctx) => ({ trash: await all(env, `SELECT t.id, t.name, t.due, t.deleted, t.deleted_by FROM todos t WHERE t.deleted <> '' AND ${MINE} ORDER BY t.deleted DESC LIMIT 200`, ctx.me.id) });
+// 세부 할 일: name 만 = 더하기 · id + name = 이름 고치기(was 와 견줌) · id + on = 체크(day = 보이던 날) · id + del = 빼기
+async function todoSub(env, req, ctx) {
+  const t = await mine(env, ctx, req.todo), id = text(req.id), at = now(), q = (sql, ...a) => env.DB.prepare(sql).bind(...a).run(); let r;
+  if (!id) {
+    if ((await env.DB.prepare(`SELECT count(*) AS n FROM todo_subs WHERE todo_id = ? AND deleted = ''`).bind(t.id).first()).n >= 100) throw new Fail('bad_request');
+    r = await q(`INSERT INTO todo_subs (id, todo_id, name, made) VALUES (?, ?, ?, ?)`, random(8), t.id, cleanTodo(req.name), at);
+  } else if (req.del) r = await q(`UPDATE todo_subs SET deleted = ? WHERE id = ? AND todo_id = ?`, at, id, t.id);
+  else if (req.name !== undefined) r = await q(`UPDATE todo_subs SET name = ? WHERE id = ? AND todo_id = ? AND deleted = '' AND name = ?`, cleanTodo(req.name), id, t.id, text(req.was));
+  else { const day = t.repeat ? cleanDay(req.day) : 'x'; r = await q(`UPDATE todo_subs SET done = ?, done_by = ? WHERE id = ? AND todo_id = ? AND deleted = ''`, req.on ? day : '', req.on ? ctx.me.name : '', id, t.id); }
+  if (!r.meta.changes) throw new Fail('changed');
+}
+// ---- 나만의 구분 · 순서
+async function todoList(env, req, ctx) { const t = await mine(env, ctx, req.id); await env.DB.prepare(`UPDATE todo_people SET list_id = ? WHERE todo_id = ? AND member_id = ?`).bind(text(req.list), t.id, ctx.me.id).run(); }
+const todoOrder = async (env, req, ctx) => { if (!Array.isArray(req.ids) || req.ids.length > 1000) throw new Fail('bad_request'); await env.DB.prepare(`UPDATE todo_people SET ord = (SELECT key + 1 FROM json_each(?1) WHERE value = todo_id) WHERE member_id = ?2 AND todo_id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify([...new Set(req.ids.map(text))]), ctx.me.id).run(); };
+async function todoLists(env, req, ctx) {
+  if (!Array.isArray(req.items) || !Array.isArray(req.del) || req.items.length > 40 || req.del.length > 40) throw new Fail('bad_request');
+  const me = ctx.me.id, at = now(), items = req.items.map((x, i) => ({ id: text(x && x.id) || random(6), name: cleanName(x && x.name), ord: i })), del = JSON.stringify(req.del.map(text)); if (new Set(items.map(x => x.name)).size !== items.length) throw new Fail('same_name');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO todo_lists (id, member_id, name, ord, updated) SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.name'), json_extract(value, '$.ord'), ?2 FROM json_each(?3) WHERE true ON CONFLICT (id) DO UPDATE SET name = excluded.name, ord = excluded.ord, updated = excluded.updated WHERE member_id = excluded.member_id`).bind(me, at, JSON.stringify(items)),
+    env.DB.prepare(`UPDATE todo_lists SET deleted = ?1 WHERE member_id = ?2 AND deleted = '' AND id IN (SELECT value FROM json_each(?3))`).bind(at, me, del),
+    env.DB.prepare(`UPDATE todo_people SET list_id = '' WHERE member_id = ?1 AND list_id IN (SELECT value FROM json_each(?2))`).bind(me, del)]);
+}
+// 고친 뒤 새 목록을 함께 돌려줌 (한 번만 다녀오게)
+const TODO = Object.fromEntries(Object.entries({ todoAdd, todoSet, todoPeople, todoDone, todoUndo, todoSkip, todoDel, todoRestore, todoSub, todoList, todoOrder, todoLists }).map(([k, fn]) => [k, async (env, req, ctx) => { if (!ctx.me.id) throw new Fail('login'); await fn(env, req, ctx); return todoGet(env, req, ctx); }]));
+
 // ---------- 백업 · 테스트 DB 로 복사 ----------
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // 읽기만 (관리자). 표 이름이 없으면 표 목록 · 있으면 after 뒤의 줄을 순서대로
@@ -386,6 +508,7 @@ const OPEN = { login, setup, mirror };
 const MEMBER = {
   me: async (env, req, ctx) => ({ user: { id: ctx.me.id, name: ctx.me.name, role: ctx.me.role } }),
   workGet, workSet, workAuto, workDay, workLog, workFill: nothing, workFix: nothing,
+  todoGet: async (env, req, ctx) => { if (!ctx.me.id) throw new Fail('login'); return todoGet(env, req, ctx); }, todoTrash, ...TODO,
   logout: async (env, req, ctx) => { await env.DB.prepare(`UPDATE sessions SET ended = ? WHERE hash = ?`).bind(now(), ctx.me.hash).run(); return {}; },
 };
 const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, export: exportRows };

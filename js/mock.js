@@ -32,6 +32,8 @@ window.FR_MOCK = (() => {
       await go({ action: 'listSave', kind: 'pos', items: [{ id: 'pos0', name: '현장' }, { id: 'p1', name: '사무실' }, { id: 'p2', name: '양묘장' }], del: [] });
       for (const [name, days, phone] of [['나직원', '12345', '01000000002'], ['다직원', '23456', '01000000003'], ['라직원', '12345', '']]) await go({ action: 'memberSave', name, phone, days, t_in: '08:00', t_out: '18:00' });
       const boss = (await go({ action: 'memberList' })).members.find(m => m.name === '가직원'); await go({ action: 'memberSet', id: boss.id, set: { days: '12345', job: '팀장' } });
+      const T = await go({ action: 'todoGet' }), two = T.members.find(m => m.name === '나직원').id, day = n => new Date(Date.parse(T.today) + n * 864e5).toISOString().slice(0, 10);
+      for (const [name, n, people, more] of [['시험 작업 1', 0, [boss.id]], ['시험 작업 2', -3, [boss.id, two], { memo: '시험 메모' }], ['시험 작업 3', 5, [boss.id]], ['시험 작업 4', -2, [boss.id], { repeat: 'd' }], ['시험 작업 5', null, [boss.id]], ['시험 작업 6', 2, [two]]]) { const r = await go({ action: 'todoAdd', name, due: n == null ? '' : day(n), people }), t = r.todos.find(x => x.name === name); if (more) await go({ action: 'todoSet', id: t.id, set: more, was: { memo: '', repeat: '' } }); }
     }
     save();
   })();

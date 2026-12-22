@@ -41,3 +41,28 @@ CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in
 CREATE TABLE IF NOT EXISTS work_log (id TEXT PRIMARY KEY, ym TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '');
 
 CREATE INDEX IF NOT EXISTS work_log_ym ON work_log (ym, at);
+
+-- 할 일. due = 마감일(반복이면 이 날부터) · repeat = 반복('' · d · w135 · m31) · made_by = 만든 멤버
+CREATE TABLE IF NOT EXISTS todos (id TEXT PRIMARY KEY, name TEXT NOT NULL, memo TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', repeat TEXT NOT NULL DEFAULT '', made TEXT NOT NULL, made_by TEXT NOT NULL, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', deleted_by TEXT NOT NULL DEFAULT '');
+
+CREATE INDEX IF NOT EXISTS todos_made ON todos (made_by);
+
+-- 할 일의 담당. list_id(구분) · ord(끈 순서)는 그 사람만의 것
+CREATE TABLE IF NOT EXISTS todo_people (todo_id TEXT NOT NULL, member_id TEXT NOT NULL, list_id TEXT NOT NULL DEFAULT '', ord INTEGER NOT NULL DEFAULT 0, added TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', PRIMARY KEY (todo_id, member_id));
+
+CREATE INDEX IF NOT EXISTS todo_people_member ON todo_people (member_id);
+
+-- 세부 할 일. done = 체크한 날짜 (반복이 아니면 x)
+CREATE TABLE IF NOT EXISTS todo_subs (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, name TEXT NOT NULL, done TEXT NOT NULL DEFAULT '', done_by TEXT NOT NULL DEFAULT '', made TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '');
+
+CREATE INDEX IF NOT EXISTS todo_subs_todo ON todo_subs (todo_id);
+
+-- 끝낸 기록. day = 반복의 그 날짜 (반복이 아니면 빈칸) · undone = 되돌린 일시
+CREATE TABLE IF NOT EXISTS todo_done (id TEXT PRIMARY KEY, todo_id TEXT NOT NULL, day TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, by_id TEXT NOT NULL DEFAULT '', who TEXT NOT NULL DEFAULT '', undone TEXT NOT NULL DEFAULT '');
+
+CREATE UNIQUE INDEX IF NOT EXISTS todo_done_once ON todo_done (todo_id, day) WHERE undone = '';
+
+-- 할 일 구분 (사람마다 따로)
+CREATE TABLE IF NOT EXISTS todo_lists (id TEXT PRIMARY KEY, member_id TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '');
+
+CREATE INDEX IF NOT EXISTS todo_lists_member ON todo_lists (member_id);

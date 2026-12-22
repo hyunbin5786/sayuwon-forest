@@ -5,6 +5,7 @@ const FR = (() => {
   // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS) ----------
   const MENU = [
     { name: '근무일정표', href: 'work.html', icon: 'work' },
+    { name: '나의 할일', href: 'todo.html', icon: 'todo', login: true },   // login = 로그인을 쓸 때만
     { name: '멤버 관리', href: 'members.html', icon: 'members', admin: true },
   ];
 
@@ -40,7 +41,8 @@ const FR = (() => {
     no_admin: '아직 관리자가 등록되지 않았습니다.', has_admin: '관리자가 이미 등록되어 있습니다.', bad_key: '등록 열쇠가 맞지 않습니다.', no_setup_key: '서버에 등록 열쇠가 없습니다.',
     bad_name: '이름을 확인해 주세요.', bad_phone: '연락처를 확인해 주세요.', dup: '이름과 연락처가 같은 멤버가 이미 있습니다.', no_member: '이미 빠진 멤버입니다.',
     changed: '그 사이 다른 사람이 고쳤습니다. 다시 열어 주세요.', same_name: '같은 이름이 이미 있습니다.', bad_time: '출근 · 퇴근 시각을 확인해 주세요.', bad_day: '날짜를 확인해 주세요.',
-    gone: '구분이 그 사이 없어졌습니다. 다시 열어 주세요.', need_pos: '구분은 하나 이상 있어야 합니다.', need_type: '근무 시간은 하나 이상 있어야 합니다.', in_use: '쓰는 멤버가 있어 뺄 수 없습니다. 먼저 다른 것으로 바꿔 주세요.', no_cell: '그날 근무표에 없는 사람입니다.', last_admin: '관리자는 한 명 이상 있어야 합니다.', admin_phone: '관리자는 연락처가 있어야 합니다.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
+    gone: '구분이 그 사이 없어졌습니다. 다시 열어 주세요.', need_pos: '구분은 하나 이상 있어야 합니다.', need_type: '근무 시간은 하나 이상 있어야 합니다.', in_use: '쓰는 멤버가 있어 뺄 수 없습니다. 먼저 다른 것으로 바꿔 주세요.', no_cell: '그날 근무표에 없는 사람입니다.', bad_todo: '할 일을 200자까지 적어 주세요.', bad_memo: '메모가 너무 깁니다.', no_todo: '이미 빠졌거나 담당이 바뀐 할 일입니다.', need_person: '담당은 한 명 이상이어야 합니다.', need_day: '시작 날짜를 골라 주세요.', need_dow: '요일을 하나 이상 골라 주세요.',
+    last_admin: '관리자는 한 명 이상 있어야 합니다.', admin_phone: '관리자는 연락처가 있어야 합니다.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
     wrong_db: '서버와 DB 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', wrong_server: '서버 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', no_db: '서버에 DB 가 연결되지 않았습니다.',
     network: '서버에 연결하지 못했습니다.',
   };
@@ -88,8 +90,20 @@ const FR = (() => {
   // 확인 창: confirm('○○ 멤버를 뺄까요?', '빼기', 할 일, { warn: true, text: '덧붙일 말' })
   function confirm(title, label, fn, { warn, text } = {}) { const d = dialog(form(null, [el('h2', null, title), text && el('p', { class: 'ask' }, text), acts(() => d.close(), label, { warn })], async () => { await fn(); d.close(); })); return d; }
 
+  // 이름 목록 고치는 창 (더하기 · 이름 · 끌어서 순서 · 빼기): listEdit('구분', [{ id, name }], (새 목록, 뺀 id 들) => 저장, 줄 만드는 법)
+  function listEdit(title, items, save, { make, sort = true } = {}) {
+    const del = [], rows = new Map(), list = el('div', { class: 'names' });
+    make = make || (x => { const i = el('input', { required: true, maxlength: 30, autocomplete: 'off', 'aria-label': `${title} 이름`, value: x ? x.name : '' }); return { nodes: i, first: i, read: () => i.value }; });
+    const add = x => {
+      const m = make(x), r = el('div', { class: 'name' }, sort && FR_UI.grip(`${title} 순서`), m.nodes, FR_UI.iconBtn('bin', `${title} 빼기`, () => { if (x) del.push(x.id); rows.delete(r); r.remove(); }));
+      rows.set(r, () => ({ id: x ? x.id : '', name: m.read() })); list.append(r); return m.first;
+    };
+    items.forEach(add); if (sort) FR_UI.sortable(list);
+    const d = dialog(form(null, [el('h2', null, title), list, FR_UI.btn([icon('plus'), title], () => add(null).focus(), 'wide'), acts(() => d.close(), '저장')], async () => { await save([...list.children].map(r => rows.get(r)()), del); d.close(); }));
+  }
+
   // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
-  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') : true));
+  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') : !m.login));
   function shell(user) {
     document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
     if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
@@ -126,5 +140,5 @@ const FR = (() => {
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, message, start });
 })();
