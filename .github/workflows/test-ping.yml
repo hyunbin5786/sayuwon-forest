@@ -1,0 +1,11 @@
+# test 에 올리면 → 「사이트 배포」가 main 에서 돌며 두 사이트를 다시 올림
+name: test 브랜치 알림
+on:
+  push:
+    branches: [test]
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "test 브랜치가 바뀜"

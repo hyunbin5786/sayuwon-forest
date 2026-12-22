@@ -1,0 +1,64 @@
+/* 모든 화면의 모양. 색 · 크기는 css/tokens.css 의 이름만 쓴다 */
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--fs-m)/1.55 var(--font);overflow-wrap:anywhere}
+h1,h2,p{margin:0}
+h1{font-size:var(--fs-xl)} h2{font-size:var(--fs-l)}
+a{color:inherit}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+
+/* 어느 사이트인지 알리는 띠 (배포 사이트에는 없음) */
+.site-band{background:var(--test-dark);color:var(--white);text-align:center;font-size:var(--fs-s);font-weight:700;padding:var(--sp-1) var(--sp-3)}
+.top{background:var(--green);color:var(--white)}
+.not-main .top{background:var(--test)}
+.top-in{max-width:var(--w-page);margin:0 auto;min-height:56px;padding:var(--sp-1) var(--sp-4);display:flex;align-items:center;gap:var(--sp-3)}
+.top-name{font-size:var(--fs-l);font-weight:700;text-decoration:none;margin-right:auto;min-width:0}
+.top-user{font-size:var(--fs-s);min-width:0}
+.top .btn{background:transparent;color:var(--white);border-color:currentColor;flex:none}
+
+.page{max-width:var(--w-page);margin:0 auto;padding:var(--sp-5) var(--sp-4) var(--sp-6)}
+.head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);margin-bottom:var(--sp-4)}
+
+.btn{min-height:var(--tap);padding:0 var(--sp-4);border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+.btn.main{background:var(--green);border-color:var(--green);color:var(--white)}
+.btn.main:hover{background:var(--green-dark)}
+.btn.warn{color:var(--red);border-color:var(--red)}
+.btn.warn.main{background:var(--red);color:var(--white)}
+.btn.text{border-color:transparent;background:transparent;color:var(--muted)}
+.btn:disabled{opacity:.55;cursor:default}
+
+.field{display:block;margin-top:var(--sp-3)}
+.field span{display:block;font-size:var(--fs-s);color:var(--muted);margin-bottom:var(--sp-1)}
+.field input,.field select{width:100%;height:var(--tap);padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--white);color:var(--ink);font-family:inherit;font-size:var(--fs-input)}
+.error{margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--red-soft);color:var(--red);font-size:var(--fs-s)}
+
+/* 로그인 */
+.login{max-width:var(--w-box);margin:var(--sp-6) auto;padding:var(--sp-5);background:var(--card);border-radius:var(--r-l);box-shadow:var(--shadow)}
+.login .btn{width:100%;margin-top:var(--sp-4)}
+.login .btn.text{margin-top:var(--sp-2)}
+
+/* 첫 화면 메뉴 */
+.menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp-3)}
+.menu a{display:flex;align-items:center;justify-content:center;min-height:96px;padding:var(--sp-3);text-align:center;text-decoration:none;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.menu a:hover{border-color:var(--green);background:var(--green-soft)}
+.empty{padding:var(--sp-6) var(--sp-4);text-align:center;color:var(--muted)}
+
+/* 목록 */
+.list{margin:0;padding:0;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
+.list li{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) var(--sp-4)}
+.list li+li{border-top:1px solid var(--line)}
+.list .who{flex:1 1 160px;min-width:0;font-weight:600}
+.list .sub{color:var(--muted)}
+@media (max-width:560px){
+  .list li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+  .list .sub{grid-row:2}
+  .list .btn{grid-column:2;grid-row:1 / 3}
+}
+.tag{display:inline-block;margin-left:var(--sp-2);padding:0 var(--sp-2);border-radius:var(--r-s);background:var(--green-soft);color:var(--green);font-size:var(--fs-s);font-weight:600}
+
+/* 창 (늘 화면 가운데) */
+dialog{width:min(var(--w-box),calc(100vw - 2*var(--sp-4)));max-height:calc(100dvh - 2*var(--sp-4));overflow:auto;margin:auto;padding:var(--sp-5);border:0;border-radius:var(--r-l);color:var(--ink);background:var(--card);box-shadow:var(--shadow-l)}
+dialog::backdrop{background:var(--shade)}
+.acts{display:flex;gap:var(--sp-2);margin-top:var(--sp-5)}
+.acts .left{margin-right:auto}

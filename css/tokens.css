@@ -1,0 +1,27 @@
+/* 공통 값 — 모든 화면의 색 · 글자 크기 · 모서리 · 간격은 여기 한 곳에서만 정한다. 다른 CSS 는 var(--이름) 만 쓴다 */
+:root{
+  --font:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  /* 색 */
+  --white:#ffffff;
+  --bg:#f3f4ee;          /* 바탕 */
+  --card:#ffffff;        /* 상자 */
+  --ink:#23281f;         /* 글자 */
+  --muted:#666d5f;       /* 보조 글자 */
+  --line:#d9ddd0;        /* 선 */
+  --green:#2f5a3a;       /* 머리줄 · 주 단추 */
+  --green-dark:#234630;
+  --green-soft:#e3eddf;
+  --red:#a63a26;         /* 지우기 · 오류 */
+  --red-soft:#f8e4df;
+  --test:#b35400;        /* 테스트 사이트 띠 · 머리줄 */
+  --test-dark:#8a4000;
+  --shade:rgba(20,28,18,.45);    /* 창 뒤 어두운 바탕 */
+  /* 글자 크기 */
+  --fs-s:13px; --fs-m:15px; --fs-input:16px; --fs-l:18px; --fs-xl:22px;
+  /* 모서리 · 간격 · 크기 */
+  --r-s:6px; --r-m:10px; --r-l:14px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:40px;
+  --tap:44px;            /* 단추 · 칸 높이 */
+  --w-page:960px; --w-box:380px;
+  --shadow:0 2px 10px rgba(30,45,25,.10); --shadow-l:0 12px 40px rgba(20,30,18,.28);
+}

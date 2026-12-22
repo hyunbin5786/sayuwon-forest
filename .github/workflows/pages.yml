@@ -1,0 +1,54 @@
+# 자동 배포: main = 배포 사이트 (…/sayuwon-forest/) · test = 테스트 사이트 (…/sayuwon-forest/test/)
+# 두 브랜치를 한 사이트로 묶어 올린다. test 에 올리면 「test 브랜치 알림」이 끝난 뒤 이 작업이 main 에서 돈다
+# 저장소 Settings › Pages › Source 가 「GitHub Actions」 여야 한다 (아니면 build 가 실패함)
+name: 사이트 배포
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: ["test 브랜치 알림"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: main 받기 (배포 사이트)
+        uses: actions/checkout@v5
+        with:
+          ref: main
+          path: main
+      - name: test 받기 (테스트 사이트)
+        uses: actions/checkout@v5
+        with:
+          ref: test
+          path: test
+      - name: 화면 파일만 모으기
+        run: |
+          mkdir -p site/test
+          for b in main test; do
+            to=site; [ "$b" = test ] && to=site/test
+            cp "$b"/*.html "$to"/
+            cp -r "$b"/css "$b"/js "$b"/img "$to"/
+            rm -f "$to"/js/mock.js
+          done
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
