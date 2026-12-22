@@ -25,14 +25,17 @@ CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name 
 -- 멤버의 근무 기본: 팀 · 구분(지금은 쓰지 않음) · 출퇴근 시각 · 근무 요일(0=일 … 6=토) · 공휴일 근무 · 유효기간(지금은 쓰지 않음) · 직책(비면 팀원)
 CREATE TABLE IF NOT EXISTS member_info (member_id TEXT PRIMARY KEY, team_id TEXT NOT NULL DEFAULT '', pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, until TEXT NOT NULL DEFAULT '', job TEXT NOT NULL DEFAULT '');
 
--- 근무표를 만든 달 · 확정한 일시
+-- 근무표를 만든 달 · 확정한 일시 (예전 기록 · 지금은 쓰지 않음)
 CREATE TABLE IF NOT EXISTS work_months (ym TEXT PRIMARY KEY, made TEXT NOT NULL, fixed TEXT NOT NULL DEFAULT '', fixed_by TEXT NOT NULL DEFAULT '');
 
 -- 날 이름 · 공휴일
 CREATE TABLE IF NOT EXISTS work_days (day TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '', hol INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '');
 
--- 한 사람의 하루. pos_id 가 비면 휴무 · leave = 휴가 종류
-CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, member_id));
+-- 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 · auto = 1 이면 쓰지 않고 등록된 대로
+CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, member_id));
+
+-- 등록된 값의 이력: 그 날(day)부터 쓰는 값. id = 멤버 또는 'pos'(저절로 들어갈 구분)
+CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, pos_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, day));
 
 -- 근무표 수정 기록
 CREATE TABLE IF NOT EXISTS work_log (id TEXT PRIMARY KEY, ym TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '');

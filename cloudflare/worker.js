@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 첫 관리자 등록 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 5 };
+const INFO = { app: 'sayuwon-forest', api: 6 };
 // 로그인: 아직 쓰지 않음 (false = 주소를 아는 사람은 누구나 보고 고침). 켤 때는 js/common.js 의 LOGIN 도 함께 true 로 하고, 멤버의 연락처를 먼저 넣는다
 const LOGIN = false;
 
@@ -22,14 +22,15 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS member_info (member_id TEXT PRIMARY KEY, team_id TEXT NOT NULL DEFAULT '', pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, until TEXT NOT NULL DEFAULT '', job TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS work_months (ym TEXT PRIMARY KEY, made TEXT NOT NULL, fixed TEXT NOT NULL DEFAULT '', fixed_by TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS work_days (day TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '', hol INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '')`,
-  `CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, member_id))`,
+  `CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, member_id))`,
+  `CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, pos_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, day))`,
   `CREATE TABLE IF NOT EXISTS work_log (id TEXT PRIMARY KEY, ym TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS work_log_ym ON work_log (ym, at)`,
 ];
 // 처음부터 있는 구분 하나와 근무 시간 넷 (고치거나 빼도 됨 · 뺀 것은 다시 생기지 않음)
 const SEED = `INSERT OR IGNORE INTO lists (id, kind, name) VALUES ('pos0', 'pos', '근무'), ('typeA', 'type', '08:00~18:00'), ('typeB', 'type', '08:30~18:30'), ('typeC', 'type', '09:00~18:00'), ('typeD', 'type', '08:00~17:00')`;
 // 이미 있는 표에 나중에 더한 칸 [표, 칸, 모양]. 새 DB 는 위의 SCHEMA 로 처음부터 있음. 더하기만 하고 없애지 않는다
-const ADDED = [['lists', 'base', "TEXT NOT NULL DEFAULT ''"], ['member_info', 'job', "TEXT NOT NULL DEFAULT ''"]];
+const ADDED = [['lists', 'base', "TEXT NOT NULL DEFAULT ''"], ['member_info', 'job', "TEXT NOT NULL DEFAULT ''"], ['work_entries', 'auto', 'INTEGER NOT NULL DEFAULT 0']];
 // 백업하고 테스트 DB 로 복사하는 표 = 칸 목록. 새 업무의 표를 만들면 여기에도 꼭 더한다 (로그인 기록 · 서버 표시는 넣지 않음)
 const COPY = {
   members: ['id', 'name', 'phone', 'role', 'added', 'added_by', 'updated', 'updated_by', 'deleted', 'deleted_by'],
@@ -37,7 +38,8 @@ const COPY = {
   member_info: ['member_id', 'team_id', 'pos_id', 't_in', 't_out', 'days', 'hol_work', 'until', 'job'],
   work_months: ['ym', 'made', 'fixed', 'fixed_by'],
   work_days: ['day', 'label', 'hol', 'updated'],
-  work_entries: ['day', 'member_id', 'pos_id', 't_in', 't_out', 'leave', 'updated'],
+  work_entries: ['day', 'member_id', 'pos_id', 't_in', 't_out', 'leave', 'updated', 'auto'],
+  work_rules: ['id', 'day', 't_in', 't_out', 'days', 'hol_work', 'pos_id'],
   work_log: ['id', 'ym', 'at', 'who', 'what', 'reason'],
 };
 
@@ -65,6 +67,7 @@ async function ensureTables(env) {
     const r = await env.DB.prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`).bind(t).first();
     if (!new RegExp(`\\b${c}\\b`).test(r.sql)) try { await env.DB.prepare(`ALTER TABLE ${t} ADD COLUMN ${c} ${type}`).run(); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
   }
+  if (!(await env.DB.prepare(`SELECT 1 AS x FROM meta WHERE k = 'work_auto'`).first())) await env.DB.batch([markAuto(env), env.DB.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES ('work_auto', ?)`).bind(now())]);   // 처음 한 번만
   tablesReady = true;
 }
 
@@ -158,12 +161,13 @@ async function memberSave(env, req, ctx) {
   if (job && !JOBS.includes(job)) throw new Fail('bad_request');
   if ((team && !(await inList(env, 'team', team))) || (pos && !(await inList(env, 'pos', pos)))) throw new Fail('gone');
   if (await env.DB.prepare(`SELECT 1 AS x FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(name, id).first()) throw new Fail('same_name');
+  await keepRules(env).run();
   if (req.id) {
     const r = await env.DB.prepare(`UPDATE members SET name = ?, updated = ?, updated_by = ? WHERE id = ? AND deleted = '' AND updated = ?`).bind(name, at, ctx.me.name, id, text(req.updated)).run();
     if (!r.meta.changes) throw new Fail('changed');
   } else await env.DB.prepare(`INSERT INTO members (id, name, phone, added, added_by) VALUES (?, ?, '', ?, ?)`).bind(id, name, at, ctx.me.name).run();
-  await env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, ''))
-    ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = COALESCE(?9, job)`).bind(id, team, pos, t_in, t_out, days, req.hol_work ? 1 : 0, until, job).run();
+  await env.DB.batch([env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, COALESCE(?9, ''))
+    ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = COALESCE(?9, job)`).bind(id, team, pos, t_in, t_out, days, req.hol_work ? 1 : 0, until, job), keepRules(env)]);
   return { id };
 }
 // 표의 칸 하나 고치기: set = 바꿀 칸만. 최신 값 위에 그 칸만 얹으므로 두 사람이 같은 멤버의 다른 칸을 고쳐도 서로 지우지 않음
@@ -185,10 +189,11 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
     const m = { ...old, ...set, updated: `${now()}~${random(3)}` };   // 뒤의 글자 = 같은 순간에 고친 두 사람을 가리기 위함
     [m.t_in, m.t_out] = cleanType(`${text(m.t_in)}~${text(m.t_out)}`).split('~');
     if ((m.team_id && !has('team', m.team_id)) || (set.pos_id && !has('pos', m.pos_id))) throw new Fail('gone');
-    const [w] = await env.DB.batch([   // 읽은 뒤 다른 사람이 고쳤으면(updated 가 다르면) 둘 다 쓰지 않고 다시
+    const [, w] = await env.DB.batch([keepRules(env),   // 읽은 뒤 다른 사람이 고쳤으면(updated 가 다르면) 둘 다 쓰지 않고 다시
       env.DB.prepare(`UPDATE members SET name = ?, updated = ?, updated_by = ? WHERE id = ? AND deleted = '' AND updated = ?`).bind(m.name, m.updated, ctx.me.name, id, old.updated),
       env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND updated = ?10)
         ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = ?9`).bind(id, m.team_id, m.pos_id, m.t_in, m.t_out, m.days, m.hol_work, m.until, m.job, m.updated),
+      keepRules(env),
     ]);
     if (w.meta.changes) return { member: m };
   }
@@ -223,94 +228,110 @@ async function listSave(env, req) {
       for (const t of L.teams) { const b = t.base && JSON.parse(t.base); if (b && to[b.type]) run.push(env.DB.prepare(`UPDATE lists SET base = ? WHERE id = ?`).bind(JSON.stringify({ ...b, type: to[b.type] }), t.id)); }
     }
   }
-  await env.DB.batch(run);
+  await env.DB.batch([keepRules(env), ...run, keepRules(env)]);
   return {};
 }
 
 // ---------- 근무일정표 ----------
-// 한 줄 = 한 사람의 하루 (work_entries). pos_id 가 비면 휴무 · leave = 휴가 종류 (구분은 그대로 남아 휴가를 없애면 다시 근무)
+// 근무표는 미리 만들어 두지 않는다. 볼 때마다 「멤버에 등록된 값(work_rules) + 사람이 고친 날(work_entries)」로 셈한다 — 여는 것만으로는 아무것도 저장하지 않음
+//   work_rules   한 줄 = 그 날(day)부터 쓰는 값. id = 멤버 (출퇴근 · 요일 · 공휴일 근무) 또는 'pos' (저절로 들어갈 구분 = 목록의 맨 위). 값을 바꾸면 오늘 날짜로 한 줄이 늘어, 지난 날은 그때의 값으로 남는다
+//   work_entries 한 줄 = 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 (구분은 그대로 남아 휴가를 없애면 다시 근무) · auto = 1 이면 이 줄을 쓰지 않고 등록된 대로
 const LEAVES = ['연차', '오전 반차', '오후 반차', '반반차', '대체 휴무', '병가', '경조 휴가', '출장', '기타'];
 const HOLIDAYS = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절' };   // 날짜가 해마다 같은 것만 · 나머지는 화면에서 날짜를 눌러 적음
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
 const dow = d => new Date(d + 'T00:00:00Z').getUTCDay();
 const dayText = d => `${+d.slice(5, 7)}/${+d.slice(8)}(${'일월화수목금토'[dow(d)]})`;
+const korDay = iso => (iso ? new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10) : '');
+// 등록된 값이 마지막 이력과 다른 멤버 · 맨 위 구분만 이력에 적음. 이력이 없던 멤버는 추가한 날부터. 값을 바꾸는 동작의 앞(예전 값)과 뒤(새 값)에 함께 돌린다
+const keepRules = env => env.DB.prepare(`INSERT INTO work_rules (id, day, t_in, t_out, days, hol_work, pos_id)
+  SELECT c.id, CASE WHEN r.id IS NULL THEN c.start ELSE ?1 END, c.t_in, c.t_out, c.days, c.hol_work, c.pos_id FROM (
+    SELECT m.id AS id, COALESCE(date(m.added, '+9 hours'), ?1) AS start, COALESCE(NULLIF(i.t_in, ''), '08:00') AS t_in, COALESCE(NULLIF(i.t_out, ''), '18:00') AS t_out, COALESCE(i.days, '') AS days, COALESCE(i.hol_work, 0) AS hol_work, '' AS pos_id
+      FROM members m LEFT JOIN member_info i ON i.member_id = m.id
+    UNION ALL SELECT 'pos', '', '', '', '', 0, COALESCE((SELECT id FROM lists WHERE kind = 'pos' AND deleted = '' ORDER BY ord, rowid LIMIT 1), '')
+  ) c LEFT JOIN work_rules r ON r.id = c.id AND r.day = (SELECT MAX(x.day) FROM work_rules x WHERE x.id = c.id)
+  WHERE r.id IS NULL OR r.t_in <> c.t_in OR r.t_out <> c.t_out OR r.days <> c.days OR r.hol_work <> c.hol_work OR r.pos_id <> c.pos_id
+  ON CONFLICT (id, day) DO UPDATE SET t_in = excluded.t_in, t_out = excluded.t_out, days = excluded.days, hol_work = excluded.hol_work, pos_id = excluded.pos_id`).bind(today());
+// 예전에 「만들기 · 채우기」로 저장된 칸 가리기 (오늘부터의 날만): 채우기는 여러 칸이 같은 일시(updated)를 갖고, 사람이 고친 것은 한 번에 많아야 4칸
+//   그런 칸 가운데 휴가가 없고 맨 위 구분이나 휴무인 것만 등록된 대로 따르게 함. 가릴 수 없는 칸과 지난 날은 저장된 값 그대로. 줄은 지우지 않음
+const markAuto = env => env.DB.prepare(`UPDATE work_entries SET auto = 1 WHERE day >= ? AND leave = '' AND (pos_id = '' OR pos_id = (SELECT id FROM lists WHERE kind = 'pos' AND deleted = '' ORDER BY ord, rowid LIMIT 1))
+  AND updated IN (SELECT updated FROM work_entries GROUP BY updated HAVING count(*) > 4 UNION SELECT made FROM work_months)`).bind(today());
 const cleanYm = v => { const y = text(v); if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(y)) throw new Fail('bad_day'); return y; };
-const daysOf = ym => { const n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(); return Array.from({ length: n }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`); };
-const monthOf = (env, ym) => env.DB.prepare(`SELECT ym, fixed FROM work_months WHERE ym = ?`).bind(ym).first();
+const span = (a, b) => { const out = []; for (let t = Date.parse(a); t <= Date.parse(b); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
 const log = (env, ctx, ym, what, reason) => env.DB.prepare(`INSERT INTO work_log (id, ym, at, who, what, reason) VALUES (?, ?, ?, ?, ?, ?)`).bind(random(8), ym, now(), ctx.me.name, what.slice(0, 500), reason);
-// 고칠 수 있는 달인지: 근무표가 있어야 하고, 확정한 달이면 사유가 있어야 함
-async function canEdit(env, ym, reason) { const m = await monthOf(env, ym); if (!m) throw new Fail('no_month'); if (m.fixed && !reason) throw new Fail('need_reason'); }
 const cleanReason = v => text(v).trim().slice(0, 100);
 
+// from ~ to 의 근무표를 셈함 (읽기만). 칸 = { day, member_id, pos_id, t_in, t_out, leave, updated, auto, base }
+//   auto = 1 등록된 대로 (updated 는 빈칸) · 0 사람이 고침      base = 그날 등록된 시각 「08:00~18:00」 (비면 등록되기 전이라 되돌릴 값이 없음)
+async function board(env, from, to) {
+  const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  const [M, R, P, W, E] = (await env.DB.batch([q(`SELECT x.*, m.added FROM (${MEMBER_ROW}) x JOIN members m ON m.id = x.id ORDER BY x.name, x.id`), q(`SELECT * FROM work_rules ORDER BY day`), q(`SELECT id FROM lists WHERE kind = 'pos' AND deleted = '' ORDER BY ord, rowid LIMIT 1`),
+    q(`SELECT day, label, hol FROM work_days WHERE day BETWEEN ? AND ?`, from, to), q(`SELECT day, member_id, pos_id, t_in, t_out, leave, updated FROM work_entries WHERE day BETWEEN ? AND ? AND auto <> 1`, from, to)])).map(r => r.results);
+  const rules = new Map(), info = new Map(W.map(x => [x.day, x])), hand = new Map(E.map(e => [e.day + e.member_id, e])), entries = [], days = span(from, to);
+  for (const r of R) { if (!rules.has(r.id)) rules.set(r.id, []); rules.get(r.id).push(r); }
+  const at = (L, d) => { let v = null; for (const r of L) { if (r.day > d) break; v = r; } return v; };
+  for (const d of days) if (!info.has(d) && HOLIDAYS[d.slice(5)]) info.set(d, { day: d, label: HOLIDAYS[d.slice(5)], hol: 1 });
+  const top = rules.get('pos') || [{ day: '', pos_id: P.length ? P[0].id : '' }];
+  for (const m of M) {
+    const L = rules.get(m.id) || [{ day: korDay(m.added) || today(), t_in: m.t_in || '08:00', t_out: m.t_out || '18:00', days: m.days, hol_work: m.hol_work }], end = korDay(m.deleted);
+    for (const d of days) {
+      const r = !end || d < end ? at(L, d) : null, h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '';
+      if (h) entries.push({ ...h, auto: 0, base });
+      else if (r) entries.push({ day: d, member_id: m.id, pos_id: r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base });
+    }
+  }
+  return { members: M.map(({ added, ...m }) => m), days: [...info.values()], entries };
+}
 async function workGet(env, req) {
   const from = cleanDay(req.from), to = cleanDay(req.to); if (from > to || Date.parse(to) - Date.parse(from) > 62 * 864e5) throw new Fail('bad_day');
-  const L = await lists(env);
-  return { today: today(), leaves: LEAVES, ...L, members: await members(env),
-    months: await all(env, `SELECT ym, fixed FROM work_months WHERE ym BETWEEN ? AND ?`, from.slice(0, 7), to.slice(0, 7)),
-    days: await all(env, `SELECT day, label, hol FROM work_days WHERE day BETWEEN ? AND ?`, from, to),
-    entries: await all(env, `SELECT day, member_id, pos_id, t_in, t_out, leave, updated FROM work_entries WHERE day BETWEEN ? AND ?`, from, to) };
+  const [L, B] = await Promise.all([lists(env), board(env, from, to)]);
+  return { today: today(), leaves: LEAVES, ...L, ...B, months: [...new Set(span(from, to).map(d => d.slice(0, 7)))].map(ym => ({ ym, fixed: '' })) };   // months = 예전 화면(만들기 · 확정이 있던)이 늘 표를 보이게
 }
-// 멤버의 근무 기본대로 채우기
-//   근무표가 없는 달 = 만들기 (그 달 전체) · 있는 달 = 아직 없는 칸만 · reset = 있는 칸도 기본대로 (member 를 주면 그 사람만 · 휴가는 그대로). 있는 달은 오늘부터만 고침 — 지난 기록을 지킴
-async function workFill(env, req, ctx) {
-  const ym = cleanYm(req.ym), reason = cleanReason(req.reason), old = await monthOf(env, ym), at = now(), reset = !!(old && req.reset), only = text(req.member);
-  if (old && old.fixed && !reason) throw new Fail('need_reason');
-  // 모든 멤버를 구분 목록의 맨 위 구분에 넣음. 멤버의 pos_id(기본 구분) · until(유효기간)은 화면에서 없앤 칸이라 보지 않음
-  const pos = (await lists(env)).pos.filter(p => !p.deleted).map(p => p.id); if (!pos.length) throw new Fail('need_pos');
-  const span = daysOf(ym).filter(d => !old || d >= today()), M = (await members(env)).filter(m => !m.deleted && (!only || m.id === only));
-  const hol = new Set((await all(env, `SELECT day FROM work_days WHERE hol = 1 AND substr(day, 1, 7) = ?`, ym)).map(x => x.day)), fixedHol = daysOf(ym).filter(d => HOLIDAYS[d.slice(5)]);
-  if (!old) fixedHol.forEach(d => hol.add(d));
-  const rows = M.flatMap(m => span.map(d => { const on = m.days.includes(String(dow(d))) && (m.hol_work || !hol.has(d)); return { d, m: m.id, p: on ? pos[0] : '', i: m.t_in || '08:00', o: m.t_out || '18:00' }; }));
-  const list = [];
-  if (!old) {
-    list.push(env.DB.prepare(`INSERT OR IGNORE INTO work_months (ym, made) VALUES (?, ?)`).bind(ym, at));
-    list.push(env.DB.prepare(`INSERT OR IGNORE INTO work_days (day, label, hol, updated) SELECT json_extract(value, '$.d'), json_extract(value, '$.n'), 1, ?1 FROM json_each(?2)`).bind(at, JSON.stringify(fixedHol.map(d => ({ d, n: HOLIDAYS[d.slice(5)] })))));
-  }
-  list.push(env.DB.prepare(`INSERT INTO work_entries (day, member_id, pos_id, t_in, t_out, updated) SELECT json_extract(value, '$.d'), json_extract(value, '$.m'), json_extract(value, '$.p'), json_extract(value, '$.i'), json_extract(value, '$.o'), ?1 FROM json_each(?2) WHERE true
-    ON CONFLICT (day, member_id) DO ${reset ? `UPDATE SET pos_id = CASE WHEN excluded.pos_id <> '' AND pos_id IN (SELECT value FROM json_each(?3)) THEN pos_id ELSE excluded.pos_id END, t_in = excluded.t_in, t_out = excluded.t_out, updated = excluded.updated WHERE leave = ''` : 'NOTHING'}`).bind(at, JSON.stringify(rows), ...(reset ? [JSON.stringify(pos)] : [])));   // 다시 채울 때 이미 근무하던 날의 구분은 그대로 둠
-  list.push(log(env, ctx, ym, !old ? '근무표 만듦' : reset ? `근무 기본대로 다시 채움 · ${only ? (M[0] ? M[0].name : '') : '모두'}` : '새 멤버 채움', reason));
-  await env.DB.batch(list);
-  return {};
-}
-// 칸 고치기: items = [{day, member_id, pos_id, t_in, t_out, leave, updated(화면이 본 값)}] — 끌어 옮기기는 두 칸을 한 번에
+const say = (L, o) => (o.pos_id || o.leave ? [(L.find(p => p.id === o.pos_id) || {}).name, o.leave, `${o.t_in}~${o.t_out}`].filter(Boolean).join(' ') : '휴무');
+// 칸 고치기: items = [{day, member_id, pos_id, t_in, t_out, leave, updated(화면이 본 값)}] — 끌어 옮기기는 두 칸을 한 번에. 바뀐 것이 없는 칸은 저장하지 않음 (등록된 대로 남음)
 async function workSet(env, req, ctx) {
   const reason = cleanReason(req.reason); if (!Array.isArray(req.items) || !req.items.length || req.items.length > 4) throw new Fail('bad_request');
-  const L = (await lists(env)).pos, posName = id => { const p = L.find(x => x.id === id); return p ? p.name : ''; }, at = now(), out = [], logs = {}, seen = new Set();
-  for (const x of req.items) {
-    const day = cleanDay(x && x.day), id = text(x.member_id), pos = text(x.pos_id), leave = text(x.leave), t_in = cleanTime(x.t_in), t_out = cleanTime(x.t_out), ym = day.slice(0, 7);
-    if (seen.has(day + id)) throw new Fail('bad_request'); seen.add(day + id);
-    if (t_in >= t_out) throw new Fail('bad_time');
-    if (leave && !LEAVES.includes(leave)) throw new Fail('bad_request');
-    await canEdit(env, ym, reason);
-    const m = await env.DB.prepare(`SELECT name FROM members WHERE id = ? AND deleted = ''`).bind(id).first(); if (!m) throw new Fail('no_member');
-    const old = await env.DB.prepare(`SELECT pos_id, t_in, t_out, leave, updated FROM work_entries WHERE day = ? AND member_id = ?`).bind(day, id).first();
-    if ((old ? old.updated : '') !== text(x.updated)) throw new Fail('changed');
-    if (pos && pos !== (old && old.pos_id) && !L.some(p => p.id === pos && !p.deleted)) throw new Fail('gone');
-    const say = o => (o && (o.pos_id || o.leave) ? [posName(o.pos_id), o.leave, `${o.t_in}~${o.t_out}`].filter(Boolean).join(' ') : '휴무'), a = say(old), b = say({ pos_id: pos, leave, t_in, t_out });
-    if (a !== b) (logs[ym] = logs[ym] || []).push(`${dayText(day)} ${m.name} : ${a} → ${b}`);
-    out.push(env.DB.prepare(`INSERT INTO work_entries (day, member_id, pos_id, t_in, t_out, leave, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-      ON CONFLICT (day, member_id) DO UPDATE SET pos_id = ?3, t_in = ?4, t_out = ?5, leave = ?6, updated = ?7`).bind(day, id, pos, t_in, t_out, leave, at));
+  const items = req.items.map(x => ({ day: cleanDay(x && x.day), member_id: text(x.member_id), pos_id: text(x.pos_id), t_in: cleanTime(x.t_in), t_out: cleanTime(x.t_out), leave: text(x.leave), updated: text(x.updated) }));
+  if (new Set(items.map(x => x.day + x.member_id)).size !== items.length) throw new Fail('bad_request');
+  const L = (await lists(env)).pos, at = now(), out = [], logs = {}, seen = new Map();
+  for (const x of items) {
+    if (x.t_in >= x.t_out) throw new Fail('bad_time');
+    if (x.leave && !LEAVES.includes(x.leave)) throw new Fail('bad_request');
+    if (!seen.has(x.day)) seen.set(x.day, await board(env, x.day, x.day));
+    const B = seen.get(x.day), m = B.members.find(y => y.id === x.member_id && !y.deleted), old = B.entries.find(e => e.member_id === x.member_id); if (!m) throw new Fail('no_member');
+    if (!old) throw new Fail('no_cell');
+    if (old.updated !== x.updated) throw new Fail('changed');
+    if (x.pos_id && x.pos_id !== old.pos_id && !L.some(p => p.id === x.pos_id && !p.deleted)) throw new Fail('gone');
+    if (['pos_id', 't_in', 't_out', 'leave'].every(k => x[k] === old[k])) continue;
+    const a = say(L, old), b = say(L, x), ym = x.day.slice(0, 7);
+    if (a !== b) (logs[ym] = logs[ym] || []).push(`${dayText(x.day)} ${m.name} : ${a} → ${b}`);
+    out.push(env.DB.prepare(`INSERT INTO work_entries (day, member_id, pos_id, t_in, t_out, leave, updated, auto) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0)
+      ON CONFLICT (day, member_id) DO UPDATE SET pos_id = ?3, t_in = ?4, t_out = ?5, leave = ?6, updated = ?7, auto = 0`).bind(x.day, x.member_id, x.pos_id, x.t_in, x.t_out, x.leave, at));
   }
   for (const ym in logs) out.push(log(env, ctx, ym, logs[ym].join(' / '), reason));
-  await env.DB.batch(out);
+  if (out.length) await env.DB.batch(out);
   return {};
 }
-// 날 이름 · 공휴일. 새로 공휴일이 되면 공휴일에 쉬는 사람의 그날 근무를 휴무로 (휴가가 든 칸은 그대로)
+// 고친 칸을 등록된 대로 되돌림. 줄은 지우지 않고 auto = 1 로
+async function workAuto(env, req, ctx) {
+  const day = cleanDay(req.day), id = text(req.member_id), L = (await lists(env)).pos, B = await board(env, day, day), m = B.members.find(y => y.id === id && !y.deleted), old = B.entries.find(e => e.member_id === id);
+  if (!m) throw new Fail('no_member');
+  if (!old || !old.base) throw new Fail('no_cell');
+  if (old.updated !== text(req.updated)) throw new Fail('changed');
+  if (old.auto) return {};
+  const r = await env.DB.prepare(`UPDATE work_entries SET auto = 1 WHERE day = ? AND member_id = ? AND updated = ? AND auto <> 1`).bind(day, id, old.updated).run(); if (!r.meta.changes) throw new Fail('changed');
+  const e = (await board(env, day, day)).entries.find(x => x.member_id === id);
+  await log(env, ctx, day.slice(0, 7), `${dayText(day)} ${m.name} : ${say(L, old)} → 등록된 대로 (${say(L, e)})`, '').run();
+  return {};
+}
+// 날 이름 · 공휴일. 등록된 대로인 칸은 저절로 따라 바뀌고, 사람이 고친 칸은 그대로
 async function workDay(env, req, ctx) {
-  const day = cleanDay(req.day), label = text(req.label).trim().slice(0, 20), hol = req.hol ? 1 : 0, reason = cleanReason(req.reason), at = now();
-  await canEdit(env, day.slice(0, 7), reason);
-  const old = await env.DB.prepare(`SELECT hol FROM work_days WHERE day = ?`).bind(day).first(), list = [
-    env.DB.prepare(`INSERT INTO work_days (day, label, hol, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (day) DO UPDATE SET label = ?2, hol = ?3, updated = ?4`).bind(day, label, hol, at)];
-  if (hol && !(old && old.hol)) list.push(env.DB.prepare(`UPDATE work_entries SET pos_id = '', updated = ?1 WHERE day = ?2 AND pos_id <> '' AND leave = '' AND member_id NOT IN (SELECT member_id FROM member_info WHERE hol_work = 1)`).bind(at, day));
-  list.push(log(env, ctx, day.slice(0, 7), `${dayText(day)} 날 이름 : ${label || '없음'}${hol ? ' · 공휴일' : ''}`, reason));
-  await env.DB.batch(list);
+  const day = cleanDay(req.day), label = text(req.label).trim().slice(0, 20), hol = req.hol ? 1 : 0;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO work_days (day, label, hol, updated) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (day) DO UPDATE SET label = ?2, hol = ?3, updated = ?4`).bind(day, label, hol, now()),
+    log(env, ctx, day.slice(0, 7), `${dayText(day)} 날 이름 : ${label || '없음'}${hol ? ' · 공휴일' : ''}`, cleanReason(req.reason))]);
   return {};
 }
-async function workFix(env, req, ctx) {
-  const ym = cleanYm(req.ym), on = !!req.on; if (!(await monthOf(env, ym))) throw new Fail('no_month');
-  await env.DB.batch([env.DB.prepare(`UPDATE work_months SET fixed = ?, fixed_by = ? WHERE ym = ?`).bind(on ? now() : '', on ? ctx.me.name : '', ym), log(env, ctx, ym, on ? '확정' : '확정 취소', '')]);
-  return {};
-}
+const nothing = async () => ({});   // 예전 화면에 남아 있는 「만들기 · 채우기(workFill)」 · 「확정(workFix)」: 받기만 하고 아무것도 하지 않음
 const workLog = async (env, req) => ({ log: await all(env, `SELECT at, who, what, reason FROM work_log WHERE ym = ? ORDER BY at DESC LIMIT 300`, cleanYm(req.ym)) });
 
 // ---------- 백업 · 테스트 DB 로 복사 ----------
@@ -335,6 +356,7 @@ async function mirror(env, req, ctx) {
     return {};
   }
   if (req.step === 'done') {
+    await markAuto(env).run();   // 예전 서버에서 온 자료일 때
     const counts = {}; for (const t of names) counts[t] = (await env.DB.prepare(`SELECT count(*) AS n FROM ${t}`).first()).n;
     return { counts };
   }
@@ -351,7 +373,7 @@ const MEMBER = {
   me: async (env, req, ctx) => ({ user: { id: ctx.me.id, name: ctx.me.name, role: ctx.me.role } }),
   logout: async (env, req, ctx) => { await env.DB.prepare(`UPDATE sessions SET ended = ? WHERE hash = ?`).bind(now(), ctx.me.hash).run(); return {}; },
 };
-const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, workGet, workFill, workSet, workDay, workFix, workLog, export: exportRows };
+const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, workGet, workSet, workAuto, workDay, workLog, workFill: nothing, workFix: nothing, export: exportRows };
 
 export async function api(req, env, { role, ip = '' }) {
   try {
