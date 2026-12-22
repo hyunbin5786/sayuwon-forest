@@ -1,7 +1,6 @@
 // 가짜 DB (이 컴퓨터 localhost 에서만 · js/common.js 가 ?mock=1 일 때 읽음)
 // 진짜 서버 코드 cloudflare/worker.js 를 브라우저 안의 SQLite 에 붙여 돌린다. 진짜 서버에는 아무것도 보내지 않는다
-//   처음 들어 있는 시험용 멤버: 시험관리자 010-0000-0001 (관리자) · 시험직원 010-0000-0002
-//   ?mock=empty = 빈 DB 로 새로 시작 (첫 관리자 등록 시험 · 등록 열쇠 mock-setup-key)
+//   처음 들어 있는 시험용 자료: 팀 둘 · 구분 셋 · 멤버 넷 (가상 이름)      ?mock=empty = 빈 DB 로 새로 시작
 window.FR_MOCK = (() => {
   if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) throw new Error('localhost 에서만');
   const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/', KEY = 'db';
@@ -26,8 +25,10 @@ window.FR_MOCK = (() => {
     mod = await import(new URL('cloudflare/worker.js?t=' + Date.now(), location.href));
     if (empty) { FR.store.del('login'); history.replaceState(null, '', location.pathname); }
     else if (!old) {
-      const { token } = await mod.api({ action: 'setup', key: env.SETUP_KEY, name: '시험관리자', phone: '010-0000-0001' }, env, ctx);
-      await mod.api({ action: 'memberAdd', token, name: '시험직원', phone: '010-0000-0002', role: 'member' }, env, ctx);
+      const go = b => mod.api(b, env, ctx);
+      await go({ action: 'listSave', kind: 'team', items: [{ id: 't1', name: '시험1팀' }, { id: 't2', name: '시험2팀' }], del: [] });
+      await go({ action: 'listSave', kind: 'pos', items: [{ id: 'pos0', name: '현장' }, { id: 'p1', name: '사무실' }, { id: 'p2', name: '양묘장' }], del: [] });
+      for (const [name, team_id, pos_id, days] of [['가직원', 't1', 'pos0', '12345'], ['나직원', 't1', 'p1', '12345'], ['다직원', 't2', 'pos0', '23456'], ['라직원', 't2', 'p2', '12345']]) await go({ action: 'memberSave', name, team_id, pos_id, days, t_in: '08:00', t_out: '18:00' });
     }
     save();
   })();

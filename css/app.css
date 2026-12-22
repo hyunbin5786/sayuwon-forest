@@ -62,3 +62,79 @@ dialog{width:min(var(--w-box),calc(100vw - 2*var(--sp-4)));max-height:calc(100dv
 dialog::backdrop{background:var(--shade)}
 .acts{display:flex;gap:var(--sp-2);margin-top:var(--sp-5)}
 .acts .left{margin-right:auto}
+
+/* 잠깐 뜨는 알림 */
+.toast{position:fixed;left:50%;bottom:var(--sp-5);transform:translateX(-50%);max-width:calc(100vw - 2*var(--sp-4));padding:var(--sp-2) var(--sp-4);border-radius:var(--r-s);background:var(--ink);color:var(--white);font-size:var(--fs-s);z-index:5}
+
+/* 위쪽 단추 줄 */
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.bar select,.bar input{height:var(--tap);min-width:0;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-s);background:var(--white);color:var(--ink);font-family:inherit;font-size:var(--fs-input)}
+.bar input{flex:1 1 140px}
+.bar .gap{flex:1 1 0}
+.bar .nav{display:flex;align-items:center;gap:var(--sp-2)}
+.bar .nav h1{font-size:var(--fs-l);white-space:nowrap}
+.bar .tag{margin-left:0}
+.tag.wait{background:var(--test-soft);color:var(--test-dark)}
+.count{color:var(--muted);font-size:var(--fs-m);font-weight:400}
+.sub{color:var(--muted);font-size:var(--fs-s)}
+.empty .btn{margin-top:var(--sp-3)}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
+
+/* 멤버 창 */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-2)}
+.check{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--tap);margin-top:var(--sp-2)}
+.check input{width:18px;height:18px;accent-color:var(--green)}
+.days{display:flex;gap:var(--sp-1);margin:var(--sp-3) 0 0;padding:0;border:0;min-width:0}
+.days legend{padding:0;margin-bottom:var(--sp-1);font-size:var(--fs-s);color:var(--muted)}
+.days label{flex:1;position:relative}
+.days input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.days span{display:flex;align-items:center;justify-content:center;height:var(--tap);border:1px solid var(--line);border-radius:var(--r-s);background:var(--white)}
+.days input:checked+span{background:var(--green);border-color:var(--green);color:var(--white);font-weight:700}
+.days input:focus-visible+span{outline:2px solid var(--green);outline-offset:2px}
+.names{margin-top:var(--sp-3)}
+.name{display:flex;gap:var(--sp-1);margin-bottom:var(--sp-2)}
+.name input{flex:1;min-width:0;height:var(--tap);padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-s);font-family:inherit;font-size:var(--fs-input)}
+.name .btn{flex:none;padding:0 var(--sp-3)}
+.btn.wide{width:100%}
+
+/* 근무일정표 */
+.page.wide{max-width:var(--w-wide)}
+.week{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--card)}
+.week th,.week td{border:1px solid var(--line);padding:var(--sp-1);vertical-align:top}
+.week th:first-child{width:92px;vertical-align:middle;font-size:var(--fs-s)}
+.week thead th{background:var(--green-soft);padding:0}
+.week thead button{width:100%;min-height:var(--tap);border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.week thead button:disabled{cursor:default}
+.week thead small{display:block;font-size:var(--fs-s);font-weight:400}
+.week td{height:52px}
+.week td.today{background:var(--green-soft)}
+.week td.none{background:var(--bg)}
+.week td.over{outline:2px dashed var(--green);outline-offset:-3px}
+.week .rest th,.week .rest td{background:var(--bg)}
+th.sun,.cal .sun{color:var(--red)} th.sat,.cal .sat{color:var(--blue)}
+.week thead .today button{text-decoration:underline;text-underline-offset:4px}
+.chip{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-1);max-width:100%;margin:2px;padding:3px 9px;border:1px solid var(--green);border-radius:var(--r-l);background:var(--white);color:var(--green-dark);font:inherit;font-size:var(--fs-s);font-weight:600;text-align:left;cursor:pointer}
+.chip[draggable=true]{cursor:grab}
+.chip.off{border-style:dashed;border-color:var(--line);color:var(--muted);font-weight:400}
+.chip small{font-size:inherit;font-weight:400}
+.chip.lv small{color:var(--test-dark)}
+.chip:disabled{cursor:default}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.cal .dow{text-align:center;font-size:var(--fs-s);color:var(--muted)}
+.cal .d{min-height:52px;padding:var(--sp-1) 0;border:1px solid var(--line);border-radius:var(--r-s);background:var(--card);color:var(--ink);font:inherit;overflow:hidden}
+.cal .d.sun{color:var(--red)} .cal .d.sat{color:var(--blue)}
+.cal .d b,.cal .d small{display:block;line-height:1.35}
+.cal .d small{font-size:var(--fs-xs);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .d.today{border-color:var(--green);border-width:2px}
+.cal .d.sel{background:var(--green);color:var(--white)} .cal .d.sel small{color:inherit}
+.dayhead{display:flex;align-items:center;justify-content:space-between;margin:var(--sp-4) 0 var(--sp-2)}
+.dayhead small{margin-left:var(--sp-2);color:var(--red);font-size:var(--fs-s)}
+.daylist,.log{margin:0;padding:0;list-style:none}
+.daylist{background:var(--card);border:1px solid var(--line);border-radius:var(--r-m)}
+.daylist li{display:flex;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3)} .daylist li+li{border-top:1px solid var(--line)}
+.daylist .pos{flex:none;width:76px;padding-top:6px;font-size:var(--fs-s);color:var(--muted)}
+.daylist .chips{flex:1;min-width:0} .daylist .chip{padding:6px 12px;font-size:var(--fs-m)}
+dialog.big{width:min(640px,calc(100vw - 2*var(--sp-4)))}
+.scroll{overflow-x:auto;margin-top:var(--sp-3)}
+.sum{width:100%;border-collapse:collapse;font-size:var(--fs-s)} .sum th,.sum td{padding:var(--sp-2) var(--sp-1);border-bottom:1px solid var(--line);text-align:center;white-space:nowrap} .sum th:first-child{text-align:left}
+.log{margin-top:var(--sp-3)} .log li{display:flex;flex-direction:column;align-items:flex-start;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)} .log .tag{margin:var(--sp-1) 0 0}

@@ -2,8 +2,12 @@
 const FR = (() => {
   // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 ----------
   const MENU = [
+    { name: '근무일정표', href: 'work.html' },
     { name: '멤버 관리', href: 'members.html', admin: true },
   ];
+
+  // 로그인: 아직 쓰지 않음. 켤 때는 cloudflare/worker.js 의 LOGIN 도 함께 true 로
+  const LOGIN = false;
 
   // ---------- 어느 사이트인지 ----------
   // 배포 사이트의 주소와 똑같을 때만 배포 서버. 그 밖(테스트 사이트 · 이 컴퓨터)은 모두 테스트 서버
@@ -33,7 +37,8 @@ const FR = (() => {
     bad_login: '이름 또는 연락처가 맞지 않습니다.', too_many: '틀린 횟수가 많아 잠시 막혔습니다. 15분 뒤에 다시 해 주세요.', login: '다시 로그인해 주세요.',
     no_admin: '아직 관리자가 등록되지 않았습니다.', has_admin: '관리자가 이미 등록되어 있습니다.', bad_key: '등록 열쇠가 맞지 않습니다.', no_setup_key: '서버에 등록 열쇠가 없습니다.',
     bad_name: '이름을 확인해 주세요.', bad_phone: '연락처를 확인해 주세요.', dup: '이름과 연락처가 같은 멤버가 이미 있습니다.', no_member: '이미 빠진 멤버입니다.',
-    changed: '그 사이 다른 사람이 고쳤습니다. 다시 열어 주세요.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
+    changed: '그 사이 다른 사람이 고쳤습니다. 다시 열어 주세요.', same_name: '같은 이름이 이미 있습니다.', bad_time: '출근 · 퇴근 시각을 확인해 주세요.', bad_day: '날짜를 확인해 주세요.',
+    gone: '팀이나 구분이 그 사이 없어졌습니다. 다시 열어 주세요.', need_pos: '구분은 하나 이상 있어야 합니다.', no_month: '그 달의 근무표가 없습니다.', need_reason: '확정한 근무표입니다. 사유를 골라 주세요.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
     wrong_db: '서버와 DB 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', wrong_server: '서버 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', no_db: '서버에 DB 가 연결되지 않았습니다.',
     network: '서버에 연결하지 못했습니다.',
   };
@@ -90,6 +95,9 @@ const FR = (() => {
   }
   function dialog(...kids) { const d = el('dialog', null, ...kids); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); return d; }
 
+  // 잠깐 떴다 사라지는 알림
+  function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
+
   function top(user) {
     document.querySelectorAll('.site-band,.top').forEach(n => n.remove());
     const parts = [];
@@ -104,6 +112,7 @@ const FR = (() => {
   async function start(draw, opt = {}) {
     const main = document.getElementById('main');
     top(null);
+    if (!LOGIN) return show(main, null);
     const guest = () => (opt.guest ? opt.guest(main) : goHome());
     const l = store.get('login'); if (!l || !l.token) return guest();
     let user;
@@ -113,9 +122,10 @@ const FR = (() => {
       main.replaceChildren(el('p', { class: 'error', role: 'alert' }, message(e))); return;
     }
     if (opt.admin && user.role !== 'admin') return goHome();
-    top(user);
-    try { await draw(main, user); } catch (e) { if (!e.code) console.error(e); main.replaceChildren(el('p', { class: 'error', role: 'alert' }, message(e))); }
+    top(user); return show(main, user);
+
+    async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(el('p', { class: 'error', role: 'alert' }, message(e))); } }
   }
 
-  return Object.freeze({ MENU, SITE, store, send, call, keepLogin, el, field, form, dialog, phoneText, start });
+  return Object.freeze({ MENU, SITE, store, send, call, keepLogin, el, field, form, dialog, message, toast, phoneText, start });
 })();

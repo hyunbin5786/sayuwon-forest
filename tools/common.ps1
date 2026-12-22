@@ -39,6 +39,7 @@ function Get-Why([string]$code) {
     'no_admin'   { '아직 첫 관리자가 등록되지 않았습니다' }
     'too_many'   { '틀린 횟수가 많아 잠시 막혔습니다 (15분 뒤 다시)' }
     'bad_key'    { '테스트 서버의 TEST_SYNC_KEY 가 tools\test-sync-key.txt 와 다릅니다' }
+    'login'      { '로그인이 필요합니다' }
     'wrong_db'   { '서버에 다른 DB 가 연결돼 있습니다 (tools\check.ps1 확인)' }
     default      { "서버가 거절했습니다 ($code)" }
   }
@@ -53,7 +54,8 @@ function Read-Login {
   Write-Host "메모장으로 열어 관리자의 이름(name)과 연락처(phone)를 따옴표 안에 적고 저장한 뒤 다시 실행해 주세요: $LoginPath"
   return $null
 }
-function Open-Session($sv, $login) { return (Read-Reply (Send-Api $sv (@{ action = 'login'; name = [string]$login.name; phone = [string]$login.phone } | ConvertTo-Json -Compress))).token }
+# 서버가 로그인을 쓰지 않으면(login = false) 로그인 없이 읽음 → 빈 열쇠
+function Open-Session($sv, $login) { if (-not $login) { return '' }; return (Read-Reply (Send-Api $sv (@{ action = 'login'; name = [string]$login.name; phone = [string]$login.phone } | ConvertTo-Json -Compress))).token }
 function Close-Session($sv, [string]$token) { if ($token) { try { Send-Api $sv ('{"action":"logout","token":"' + $token + '"}') | Out-Null } catch {} } }
 
 # 표 하나를 끝까지 읽음. 묶음마다 $each 에 줄들의 글자(JSON)를 줌 · 돌려주는 것 = 줄 수

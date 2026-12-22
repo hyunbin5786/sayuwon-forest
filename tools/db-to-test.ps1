@@ -20,7 +20,7 @@ try {
     if (-not $d.testSync -or -not (Test-Path -LiteralPath $keyPath)) { throw '테스트 서버에 열쇠가 없습니다 — tools\db-to-test.ps1 -CopyKey 뒤 Cloudflare › api-test 에 TEST_SYNC_KEY 로 넣습니다' }
     $key = [IO.File]::ReadAllText($keyPath).Trim()
   }
-  $login = Read-Login; if (-not $login) { exit 2 }
+  $login = $null; if ($s.login) { $login = Read-Login; if (-not $login) { exit 2 } }
   $token = Open-Session $src $login
   $tables = (Read-Reply (Send-Api $src ('{"action":"export","token":"' + $token + '"}'))).tables
   if (-not $DryRun) { Read-Reply (Send-Api $dst ('{"action":"mirror","step":"begin","key":"' + $key + '"}')) | Out-Null; $began = $true }

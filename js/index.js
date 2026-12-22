@@ -20,7 +20,7 @@
   }
 
   FR.start((main, user) => {
-    const items = FR.MENU.filter(m => !m.admin || user.role === 'admin');
+    const items = FR.MENU.filter(m => !m.admin || !user || user.role === 'admin');
     main.replaceChildren(items.length ? el('nav', { class: 'menu' }, items.map(m => el('a', { href: m.href }, m.name))) : el('p', { class: 'empty' }, '메뉴 없음'));
   }, { guest: loginBox });
 })();

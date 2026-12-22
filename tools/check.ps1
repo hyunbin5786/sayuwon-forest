@@ -44,14 +44,14 @@ foreach ($k in 'test', 'prod') {
   $sv = $Servers[$k]; $j = Get-Server $sv; $bad = @(Get-ServerTrouble $sv $j)
   if ($j.api -lt 0) { Row $sv.label $false '응답 없음 또는 모르는 서버' "$($sv.label)를 확인합니다: $($sv.url)"; continue }
   if ($j.api -eq 0) { Row $sv.label $false '처음 상태 (서버 코드를 올리지 않음)' "$($sv.label)에 서버 코드를 올립니다:  tools\deploy.ps1 $(if ($k -eq 'test') { '-Test' } else { '-Prod' })"; continue }
-  $mark = switch ("$($j.dbMatch)") { 'True' { 'DB 맞음' } 'False' { '다른 DB' } default { 'DB 표시 전 (첫 관리자 등록 · 첫 복사 때 적힘)' } }
+  $mark = switch ("$($j.dbMatch)") { 'True' { 'DB 맞음' } 'False' { '다른 DB' } default { 'DB 표시 전 (화면을 처음 열면 적힘)' } }
   Row $sv.label ($bad.Count -eq 0) "api $($j.api) · $mark$(if ($j.api -ne $fileApi) { " · 이 폴더의 파일은 api $fileApi" })" ($bad -join ' / ')
 }
 
 # ---- 이 PC 의 준비
 foreach ($p in @(@('cf-deploy.json', '서버 올리기 열쇠'), @('my-login.json', '내 로그인'), @('test-sync-key.txt', '테스트 DB 복사 열쇠'))) { "[ 참고 ]  $($p[1]) : " + $(if (Test-Path -LiteralPath (Join-Path $PSScriptRoot $p[0])) { '파일 있음' } else { '파일 없음' }) + " (tools\$($p[0]))" }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'backup.ps1') -Status | Out-Null
-Row '백업' ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { '매주 자동 · 최근 것 있음' } else { '설정 필요' }) '백업을 겁니다 (첫 관리자 등록 뒤):  tools\backup.ps1 -Setup'
+Row '백업' ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { '매주 자동 · 최근 것 있음' } else { '설정 필요' }) '백업을 겁니다 (배포 사이트를 쓰기 시작하면):  tools\backup.ps1 -Setup'
 ''
 if ($todo.Count) { '먼저 할 일:'; $i = 1; foreach ($t in $todo) { "  $i. $t"; $i++ }; exit 3 }
 '먼저 할 일: 없음'; exit 0
