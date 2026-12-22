@@ -1,13 +1,13 @@
 // 멤버 관리: 모든 칸을 표에서 바로 고침 (고르거나 칸에서 나가면 저장). 근무일정표가 이 값으로 채워짐
 (() => {
-  const { el, field, btn, select, acts } = FR, HEAD = ['이름', '직책', '근무 시간', '근무 요일', '공휴일', ''];
+  const { el, field, btn, select, acts } = FR, HEAD = ['이름', '직책', '연락처', '권한', '근무 시간', '근무 요일', '공휴일', ''];
   let main, D, body, count, find = '', line = Promise.resolve(), busy = 0;
   const wait = new Map();   // 멤버 → 아직 안 보낸 칸
   const live = L => L.filter(x => !x.deleted);
 
   // ---------- 칸 조각 (표와 추가 창이 같이 씀) ----------
   const typeOpts = cur => { const L = live(D.types).map(t => t.name); if (cur && !L.includes(cur)) L.push(cur); return L.sort().map(t => [t, t]); };   // 목록에서 뺀 시간을 쓰는 사람도 그대로 보임
-  const JOB = [['', '팀원'], ['팀장', '팀장']], HOL = [['', '휴무'], ['1', '근무']];
+  const JOB = [['', '팀원'], ['팀장', '팀장']], ROLE = [['member', '직원'], ['admin', '관리자']], HOL = [['', '휴무'], ['1', '근무']];
   const typeOf = m => (m.t_in ? `${m.t_in}~${m.t_out}` : '08:00~18:00');
   const typeSet = v => ({ t_in: v.slice(0, 5), t_out: v.slice(6) });
   const trash = (label, onclick) => { const b = FR.iconBtn('bin', label, onclick); b.title = '빼기'; return b; };
@@ -40,7 +40,7 @@
   function row(m) {
     const n = t => `${m.name} ${t}`;
     const name = el('input', { class: 'nm', maxlength: 30, autocomplete: 'off', 'aria-label': n('이름'), value: m.name, onchange: () => { const v = name.value.trim(); if (!v) { name.value = m.name; return; } if (v !== m.name) save(m, { name: v }); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) name.blur(); } });
-    const cells = [name, select(n('직책'), JOB, m.job, v => save(m, { job: v })),
+    const cells = [name, select(n('직책'), JOB, m.job, v => save(m, { job: v })), FR.phone(n('연락처'), m.phone, v => save(m, { phone: v })), select(n('권한'), ROLE, m.role, v => save(m, { role: v })),
       select(n('근무 시간'), typeOpts(typeOf(m)), typeOf(m), v => save(m, typeSet(v))),
       FR.days(n('근무 요일'), m.days, v => save(m, { days: v })), select(n('공휴일'), HOL, m.hol_work ? '1' : '', v => save(m, { hol_work: !!v })), trash(n('빼기'), () => remove(m))];
     return el('tr', null, cells.map((c, i) => { const td = el('td', { class: `c${i}` }, c); if (HEAD[i]) td.dataset.h = HEAD[i]; return td; }));
@@ -49,12 +49,12 @@
 
   // ---------- 멤버 추가 ----------
   function addOpen() {
-    const name = el('input', { required: true, maxlength: 30, autocomplete: 'off' }), job = select('직책', JOB, '');
+    const name = el('input', { required: true, maxlength: 30, autocomplete: 'off' }), job = select('직책', JOB, ''), phone = FR.phone('연락처', ''), role = select('권한', ROLE, 'member');
     const ty = select('근무 시간', typeOpts(), live(D.types)[0].name), days = FR.days('근무 요일', '12345'), hol = select('공휴일', HOL, '');
-    const d = FR.dialog(FR.form(null, [el('h2', null, '멤버 추가'), field('이름', name), el('div', { class: 'two' }, field('직책', job), field('근무 시간', ty)),
+    const d = FR.dialog(FR.form(null, [el('h2', null, '멤버 추가'), field('이름', name), el('div', { class: 'two' }, field('직책', job), field('권한', role)), field('연락처', phone), field('근무 시간', ty),
       field('근무 요일', days), field('공휴일', hol), acts(() => d.close(), '추가')],
     async () => {
-      await FR.call('memberSave', { name: name.value, job: job.value, ...typeSet(ty.value), days: days.read(), hol_work: !!hol.value });
+      await FR.call('memberSave', { name: name.value, job: job.value, phone: phone.read(), role: role.value, ...typeSet(ty.value), days: days.read(), hol_work: !!hol.value });
       d.close(); await load();
     }));
   }

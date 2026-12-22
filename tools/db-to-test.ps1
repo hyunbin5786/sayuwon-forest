@@ -16,6 +16,7 @@ try {
   $s = Get-Server $src; $d = Get-Server $dst
   if ($s.api -le 0 -or $s.server -ne 'prod' -or $s.dbMatch -ne $true) { throw '배포 서버와 배포 DB 를 확인하지 못했습니다 (tools\check.ps1 확인)' }
   if (-not $DryRun) {
+    if ($d.login -and -not $s.admin) { throw '배포 DB 에 로그인할 수 있는 관리자가 없습니다. 그대로 복사하면 테스트의 관리자도 사라져 아무도 로그인하지 못하므로 멈췄습니다 (배포 사이트에서 첫 관리자를 등록한 뒤 다시)' }
     if ($d.api -le 0 -or $d.server -ne 'test' -or $d.db -ne 'd1' -or $d.dbMatch -eq $false) { throw '테스트 서버와 테스트 DB 를 확인하지 못했습니다 (tools\check.ps1 확인)' }
     if (-not $d.testSync -or -not (Test-Path -LiteralPath $keyPath)) { throw '테스트 서버에 열쇠가 없습니다 — tools\db-to-test.ps1 -CopyKey 뒤 Cloudflare › api-test 에 TEST_SYNC_KEY 로 넣습니다' }
     $key = [IO.File]::ReadAllText($keyPath).Trim()

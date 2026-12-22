@@ -2,7 +2,7 @@
 (() => {
   const { el, field } = FR;
   const nameInput = () => el('input', { name: 'name', autocomplete: 'name', required: true, maxlength: 30 });
-  const phoneInput = () => el('input', { name: 'phone', type: 'tel', inputmode: 'tel', autocomplete: 'tel', required: true, maxlength: 20 });
+  const phoneInput = () => FR.phone('연락처', '', null, { name: 'phone', autocomplete: 'tel', required: true });
   const enter = r => { FR.keepLogin(r); location.reload(); };
 
   function loginBox(main) {

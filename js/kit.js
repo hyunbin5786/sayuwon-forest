@@ -11,10 +11,10 @@ FR.start(main => {
       stat('숫자 상자', 64, '그루', FR.meter(64, '숫자 상자')), stat('숫자 상자', 7, '곳', FR.meter(40, '숫자 상자')), stat('이름표', 3, '명', row(chip('시험직원1'), chip('시험직원2', 'lv', '연차'), chip('시험직원3', 'off'))),
       card('단추', row(btn('저장', null, 'main'), btn('취소'), btn('빼기', null, 'warn'), iconBtn('bin', '빼기')), row(btn('글자만', null, 'text'), el('button', { class: 'btn', disabled: true }, '막힘'))),
       wide(card('목록 · 상태표', FR.list([['시험 작업 1', tag('진행 중')], ['시험 작업 2', tag('대기')], ['시험 작업 3', tag('완료')], ['시험 작업 4', tag('지연')]]))),
-      card('입력 칸', field('이름', el('input', { value: '시험 작업' })), field('구역', select('구역', [['1', '시험 구역']], '1')), field('요일', FR.days('요일', '12345')), field('메모', el('textarea')), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: true }), '공휴일')),
+      card('입력 칸', field('이름', el('input', { value: '시험 작업' })), field('구역', select('구역', [['1', '시험 구역']], '1')), field('연락처', FR.phone('연락처', '01000000001')), field('요일', FR.days('요일', '12345')), field('메모', el('textarea')), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: true }), '공휴일')),
       card('창 · 오류', row(btn('확인 창', ask), btn('빼기 창', del, 'warn'), btn('오류 창', bad)), FR.error('서버에 연결하지 못했습니다.')),
       card(null, FR.empty('기록 없음', btn('기록 추가', form))),
       wide(card('아이콘', row(['home', 'work', 'members', 'log', 'leaf', 'photo', 'map', 'box', 'bin', 'left', 'right', 'up', 'plus', 'fold', 'out'].map(n => el('span', { class: 'tag' }, FR.icon(n), n)))), 'w3'),
       wide(FR.table(['이름', '수량', '상태'], [['시험 자료 1', '12', tag('완료')], ['시험 자료 2', '3', tag('대기')]]), 'w3')),
     el('div', { class: 'after' }, FR.hero('그림', '첫 화면')));
-}, { test: true });
+}, { test: true, open: true });

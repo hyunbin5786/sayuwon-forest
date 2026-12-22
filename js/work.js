@@ -3,7 +3,7 @@
   const { el, field, btn, acts } = FR, DOW = '일월화수목금토', PHONE = matchMedia('(max-width:700px)');
   const FULL = ['연차', '대체 휴무', '병가', '경조 휴가'];   // 하루를 쉬는 휴가 (휴무 줄에 보임) · 반차 · 출장 · 기타는 근무 줄에
   const HALF = { '오전 반차': 0.5, '오후 반차': 0.5, '반반차': 0.25 };
-  let main, D, day, cells, info, seq = 0;
+  let main, admin, D, day, cells, info, seq = 0;
 
   // ---------- 날짜 (글자 YYYY-MM-DD 로만 다룸) ----------
   const utc = d => new Date(d + 'T00:00:00Z'), str = t => t.toISOString().slice(0, 10), dow = d => utc(d).getUTCDay();
@@ -109,7 +109,7 @@
     main.replaceChildren(
       el('div', { class: 'bar work' }, FR.iconBtn('left', '지난달', () => move(-1)), el('h1', null, ymText(ym)), FR.iconBtn('right', '다음 달', () => move(1)), btn('오늘', () => move(0)),
         el('span', { class: 'gap' }), any && btn('월 집계', () => safe(sum)), any && btn('수정 기록', () => safe(logs))),
-      ...(any ? [PHONE.matches ? month() : grid()].flat() : [FR.empty('멤버 없음', el('a', { class: 'btn main', href: 'members.html' }, '멤버 추가'))]));
+      ...(any ? [PHONE.matches ? month() : grid()].flat() : [FR.empty('멤버 없음', admin && el('a', { class: 'btn main', href: 'members.html' }, '멤버 추가'))]));
   }
 
   // ---------- 집계 · 기록 ----------
@@ -129,8 +129,8 @@
     const w = FR.dialog(el('h2', null, `${ymText(ym)} 수정 기록`), log.length ? FR.list(log.map(x => [el('span', { class: 'sub' }, [at(x.at), x.who].filter(Boolean).join(' · ')), el('span', null, x.what), x.reason && FR.tag(x.reason, '')]), 'log') : FR.empty('기록 없음'), acts(() => w.close())); w.classList.add('big'); w.scrollTop = 0;   // 최근 것부터 보이게
   }
 
-  FR.start(box => {
-    main = box; FR.store.del('workTeam');   // 예전 화면이 남긴 팀 고르기 값
+  FR.start((box, user) => {
+    main = box; admin = !user || user.role === 'admin'; FR.store.del('workTeam');   // 예전 화면이 남긴 팀 고르기 값
     day = korNow();
     PHONE.addEventListener('change', () => D && draw());
     document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !document.querySelector('dialog')) load().catch(() => {}); });   // 다른 창에 갔다 오면 새로 받음

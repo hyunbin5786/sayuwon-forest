@@ -1,9 +1,9 @@
 // 가짜 DB (이 컴퓨터 localhost 에서만 · js/common.js 가 ?mock=1 일 때 읽음)
 // 진짜 서버 코드 cloudflare/worker.js 를 브라우저 안의 SQLite 에 붙여 돌린다. 진짜 서버에는 아무것도 보내지 않는다
-//   처음 들어 있는 시험용 자료: 팀 둘 · 구분 셋 · 멤버 넷 (가상 이름)      ?mock=empty = 빈 DB 로 새로 시작
+//   처음 들어 있는 시험용 자료: 구분 셋 · 멤버 넷 — 가직원(관리자) 010-0000-0001 · 나직원 …0002 · 다직원 …0003 · 라직원(연락처 없음)      ?mock=empty = 빈 DB 로 새로 시작
 window.FR_MOCK = (() => {
   if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) throw new Error('localhost 에서만');
-  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/', KEY = 'db';
+  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/', KEY = 'db2';
   let db, mod;
   const save = () => { let s = ''; for (const b of db.export()) s += String.fromCharCode(b); FR.store.set(KEY, btoa(s)); };
   const stmt = (sql, args = []) => {
@@ -26,10 +26,12 @@ window.FR_MOCK = (() => {
     mod = await import(new URL('cloudflare/worker.js?t=' + Date.now(), location.href));
     if (empty) { FR.store.del('login'); history.replaceState(null, '', location.pathname); }
     else if (!old) {
-      const go = b => mod.api(b, env, ctx);
+      FR.store.del('db');   // 로그인이 없던 때의 가짜 DB
+      const { token } = await mod.api({ action: 'setup', key: env.SETUP_KEY, name: '가직원', phone: '01000000001' }, env, ctx), go = b => mod.api({ ...b, token }, env, ctx);
       await go({ action: 'listSave', kind: 'team', items: [{ id: 't1', name: '시험1팀' }, { id: 't2', name: '시험2팀' }], del: [] });
       await go({ action: 'listSave', kind: 'pos', items: [{ id: 'pos0', name: '현장' }, { id: 'p1', name: '사무실' }, { id: 'p2', name: '양묘장' }], del: [] });
-      for (const [name, team_id, pos_id, days] of [['가직원', 't1', 'pos0', '12345'], ['나직원', 't1', 'p1', '12345'], ['다직원', 't2', 'pos0', '23456'], ['라직원', 't2', 'p2', '12345']]) await go({ action: 'memberSave', name, team_id, pos_id, days, t_in: '08:00', t_out: '18:00' });
+      for (const [name, days, phone] of [['나직원', '12345', '01000000002'], ['다직원', '23456', '01000000003'], ['라직원', '12345', '']]) await go({ action: 'memberSave', name, phone, days, t_in: '08:00', t_out: '18:00' });
+      const boss = (await go({ action: 'memberList' })).members.find(m => m.name === '가직원'); await go({ action: 'memberSet', id: boss.id, set: { days: '12345', job: '팀장' } });
     }
     save();
   })();

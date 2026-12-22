@@ -8,8 +8,8 @@ const FR = (() => {
     { name: '멤버 관리', href: 'members.html', icon: 'members', admin: true },
   ];
 
-  // 로그인: 아직 쓰지 않음. 켤 때는 cloudflare/worker.js 의 LOGIN 도 함께 true 로
-  const LOGIN = false;
+  // 로그인: 끄고 켤 때는 cloudflare/worker.js 의 LOGIN 도 함께
+  const LOGIN = true;
 
   // ---------- 어느 사이트인지 ----------
   // 배포 사이트의 주소와 똑같을 때만 배포 서버. 그 밖(테스트 사이트 · 이 컴퓨터)은 모두 테스트 서버
@@ -40,7 +40,7 @@ const FR = (() => {
     no_admin: '아직 관리자가 등록되지 않았습니다.', has_admin: '관리자가 이미 등록되어 있습니다.', bad_key: '등록 열쇠가 맞지 않습니다.', no_setup_key: '서버에 등록 열쇠가 없습니다.',
     bad_name: '이름을 확인해 주세요.', bad_phone: '연락처를 확인해 주세요.', dup: '이름과 연락처가 같은 멤버가 이미 있습니다.', no_member: '이미 빠진 멤버입니다.',
     changed: '그 사이 다른 사람이 고쳤습니다. 다시 열어 주세요.', same_name: '같은 이름이 이미 있습니다.', bad_time: '출근 · 퇴근 시각을 확인해 주세요.', bad_day: '날짜를 확인해 주세요.',
-    gone: '구분이 그 사이 없어졌습니다. 다시 열어 주세요.', need_pos: '구분은 하나 이상 있어야 합니다.', need_type: '근무 시간은 하나 이상 있어야 합니다.', in_use: '쓰는 멤버가 있어 뺄 수 없습니다. 먼저 다른 것으로 바꿔 주세요.', no_cell: '그날 근무표에 없는 사람입니다.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
+    gone: '구분이 그 사이 없어졌습니다. 다시 열어 주세요.', need_pos: '구분은 하나 이상 있어야 합니다.', need_type: '근무 시간은 하나 이상 있어야 합니다.', in_use: '쓰는 멤버가 있어 뺄 수 없습니다. 먼저 다른 것으로 바꿔 주세요.', no_cell: '그날 근무표에 없는 사람입니다.', last_admin: '관리자는 한 명 이상 있어야 합니다.', admin_phone: '관리자는 연락처가 있어야 합니다.', self: '자기 자신은 멤버에서 빼거나 관리자에서 내릴 수 없습니다.', admin_only: '관리자만 할 수 있습니다.',
     wrong_db: '서버와 DB 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', wrong_server: '서버 연결이 맞지 않아 멈췄습니다. 관리자에게 알려 주세요.', no_db: '서버에 DB 가 연결되지 않았습니다.',
     network: '서버에 연결하지 못했습니다.',
   };
@@ -72,8 +72,6 @@ const FR = (() => {
   const goHome = () => location.replace('index.html');
 
   // ---------- 화면 조각 ----------
-  const phoneText = p => { p = String(p || ''); const m = p.match(/^(02|\d{3})(\d{3,4})(\d{4})$/); return m ? m.slice(1).join('-') : p; };
-
   // 입력 묶음: 보내는 동안 단추를 막고, 안 되면 오류를 그 자리에 보임
   function form(attrs, kids, submit) {
     const err = el('p', { class: 'error', role: 'alert', hidden: true });
@@ -108,12 +106,12 @@ const FR = (() => {
       el('div', { class: 'art' }, art.side())));
   }
 
-  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음
+  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
   async function start(draw, opt = {}) {
     const main = document.getElementById('main');
     if (opt.test && MAIN) return goHome();
     shell(null);
-    if (!LOGIN) return show(main, null);
+    if (!LOGIN || opt.open) return show(main, null);
     const guest = () => (opt.guest ? opt.guest(main) : goHome());
     const l = store.get('login'); if (!l || !l.token) return guest();
     let user;
@@ -128,5 +126,5 @@ const FR = (() => {
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, message, phoneText, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, message, start });
 })();

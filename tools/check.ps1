@@ -44,6 +44,7 @@ foreach ($k in 'test', 'prod') {
   $sv = $Servers[$k]; $j = Get-Server $sv; $bad = @(Get-ServerTrouble $sv $j)
   if ($j.api -lt 0) { Row $sv.label $false '응답 없음 또는 모르는 서버' "$($sv.label)를 확인합니다: $($sv.url)"; continue }
   if ($j.api -eq 0) { Row $sv.label $false '처음 상태 (서버 코드를 올리지 않음)' "$($sv.label)에 서버 코드를 올립니다:  tools\deploy.ps1 $(if ($k -eq 'test') { '-Test' } else { '-Prod' })"; continue }
+  if ($j.login) { Row "$($sv.label) 로그인" ([bool]$j.admin) $(if ($j.admin) { '켜짐 · 관리자 있음' } else { '켜짐 · 관리자 없음 (아무도 로그인할 수 없음)' }) "$($sv.label)의 첫 관리자를 등록합니다 (README 「첫 관리자 등록」)" }
   $mark = switch ("$($j.dbMatch)") { 'True' { 'DB 맞음' } 'False' { '다른 DB' } default { 'DB 표시 전 (화면을 처음 열면 적힘)' } }
   Row $sv.label ($bad.Count -eq 0) "api $($j.api) · $mark$(if ($j.api -ne $fileApi) { " · 이 폴더의 파일은 api $fileApi" })" ($bad -join ' / ')
 }

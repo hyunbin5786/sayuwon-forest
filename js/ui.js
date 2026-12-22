@@ -58,6 +58,19 @@ const FR_UI = (() => {
     box.read = () => L.filter(c => c.checked).map(c => c.value).sort().join(''); return box;
   }
 
+  // 전화번호: phone('연락처', '01000000001', 바뀌면) → .read() = 숫자만. 빈 칸을 누르면 010- · 치는 동안 - 가 저절로 · 더 치지 않고 나가면 비움
+  const digits = v => String(v || '').replace(/\D/g, '').replace(/^82/, '0').slice(0, 11);
+  const phoneText = v => { const d = digits(v), a = d.startsWith('02') ? 2 : 3, b = d.length > (d.startsWith('010') ? 0 : a + 7) ? a + 4 : a + 3; return [d.slice(0, a), d.slice(a, b), d.slice(b)].filter(Boolean).join('-'); };
+  function phone(label, cur, onchange, attrs) {
+    let last = digits(cur);
+    const i = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: 20, 'aria-label': label, ...attrs, value: phoneText(last),
+      onfocus: () => { if (!i.value) i.value = '010-'; },
+      oninput: () => { const left = digits(i.value.slice(0, i.selectionStart)).length; i.value = phoneText(i.value); let p = 0; for (let n = 0; p < i.value.length && n < left; p++) if (/\d/.test(i.value[p])) n++; i.setSelectionRange(p, p); },
+      onblur: () => { if (digits(i.value).length < 4) i.value = ''; const v = i.read(); if (v !== last) { last = v; if (onchange) onchange(v); } },
+      onkeydown: e => { if (e.key === 'Enter' && onchange) i.blur(); } });
+    i.read = () => { const d = digits(i.value); return d.length < 4 ? '' : d; }; return i;
+  }
+
   // ---------- 보여 주는 조각 ----------
   const STATES = { 완료: '', '진행 중': 'info', 대기: 'wait', 지연: 'red' };
   const tag = (text, cls) => el('span', { class: 'tag ' + (cls ?? STATES[text] ?? '') }, text);   // 상태 이름이면 색이 저절로
@@ -80,5 +93,5 @@ const FR_UI = (() => {
   // 잠깐 떴다 사라지는 알림
   function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
 
-  return { el, icon, art, btn, iconBtn, field, select, days, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast };
+  return { el, icon, art, btn, iconBtn, field, select, days, phone, phoneText, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast };
 })();
