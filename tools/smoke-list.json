@@ -1,0 +1,44 @@
+{
+  "about": [
+    "tools\\smoke.ps1 이 눌러 보는 주요 동작. 기능을 만들거나 고치면 checks 에 한 줄을 더한다.",
+    "한 줄마다 화면을 새로 열고(늘 같은 가짜 DB) do 를 차례로 한 뒤 see 가 보이고 js 가 참이면 통과. see 와 js 가운데 하나는 꼭 적는다.",
+    "page: 화면 파일 · name: 무엇을 보는지 · on: pc(안 적으면 이것) 또는 phone · guest: true = 로그인하지 않은 채로 (로그인이 켜져 있을 때만 봄)",
+    "do: 누를 것(글자) · { set: 칸, to: 값 } = 칸에 적기 · { js: 식 } = 한 번 돌리기",
+    "누를 것 · 칸 · see 는 CSS 선택자, 「단추:저장」(그 글자의 단추 · 창이 떠 있으면 그 창 안에서만), 「글자:저장됨」(화면에 보이는 글자) 가운데 하나. see 는 여러 개를 [ ] 로 적어도 된다.",
+    "사람 이름 대신 첫 줄 · 첫 이름표처럼 자리로 고른다 (로그인을 켜면 가짜 DB 의 사람이 달라짐)."
+  ],
+  "checks": [
+    { "page": "index.html", "name": "메뉴에서 근무일정표로", "do": ["#main .menu a[href='work.html']"], "see": [".week .chip"] },
+    { "page": "index.html", "name": "왼쪽 메뉴 접기", "do": ["단추:메뉴 접기"], "see": ["단추:메뉴 펴기"], "js": "document.body.classList.contains('folded')" },
+    { "page": "index.html", "name": "로그인하지 않으면 로그인 화면", "guest": true, "see": ["form.login input[name='phone']", "단추:로그인"] },
+
+    { "page": "work.html", "name": "다음 달도 저절로 채워짐", "do": ["단추:다음 달"], "see": [".week .chip:not(.off)"] },
+    { "page": "work.html", "name": "이름표를 눌러 연차로", "do": ["단추:다음 달", ".week .chip:not(.off)", { "set": "dialog label:nth-of-type(2) select", "to": "연차" }, "단추:저장"], "see": [".week .chip.lv"], "js": "!document.querySelector('dialog')" },
+    { "page": "work.html", "name": "고친 날을 등록된 대로 되돌림", "do": ["단추:다음 달", ".week .chip:not(.off)", { "set": "dialog label:nth-of-type(2) select", "to": "연차" }, "단추:저장", ".week .chip.lv", "단추:등록된 대로"], "see": [".week .chip"], "js": "!document.querySelector('dialog') && !document.querySelector('.week .chip.lv')" },
+    { "page": "work.html", "name": "이름표를 휴무 줄로 끌기", "do": ["단추:다음 달", { "js": "(() => { const c = document.querySelector('.week .chip:not(.off)'), td = c.closest('td'), to = td.closest('tbody').querySelector('tr.rest').cells[td.cellIndex], t = new DataTransfer(); window.before = to.querySelectorAll('.chip').length; window.at = [...document.querySelectorAll('.week td')].indexOf(to); c.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: t })); to.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: t })); })()" }], "js": "document.querySelectorAll('.week td')[at].querySelectorAll('.chip.off').length === before + 1" },
+    { "page": "work.html", "name": "날 이름 적기", "do": ["단추:다음 달", ".week .dates th button", { "set": "dialog input[maxlength]", "to": "시험하는 날" }, "단추:저장"], "see": ["글자:시험하는 날"], "js": "!document.querySelector('dialog')" },
+    { "page": "work.html", "name": "월 집계", "do": ["단추:월 집계"], "see": ["dialog table.sum tbody tr, dialog .sum tbody tr"] },
+    { "page": "work.html", "name": "수정 기록에 남음", "do": ["단추:다음 달", ".week .chip:not(.off)", { "set": "dialog label:nth-of-type(2) select", "to": "병가" }, "단추:저장", ".week .chip.lv", "단추:취소", "단추:수정 기록"], "see": ["dialog .log li"], "js": "document.querySelector('dialog .log li').textContent.includes('병가')" },
+    { "page": "work.html", "name": "휴대폰: 달력에서 날을 골라 이름표 창", "on": "phone", "do": ["단추:다음 달", ".cal .d:nth-of-type(10)", ".daylist .chip"], "see": ["dialog select", "단추:저장"] },
+
+    { "page": "members.html", "name": "이름을 고치면 바로 저장", "do": [{ "set": "#main tbody tr input", "to": "시험이름" }, { "js": "new Promise(r => setTimeout(r, 600))" }], "see": ["글자:시험이름 · 저장됨"], "js": "FR.call('memberList').then(r => r.members.some(m => m.name === '시험이름'))" },
+    { "page": "members.html", "name": "이름 찾기", "do": [{ "set": "input[type='search']", "to": "없는사람" }], "see": ["글자:멤버 없음"] },
+    { "page": "members.html", "name": "멤버 추가", "do": ["단추:멤버 추가", { "set": "dialog input[maxlength]", "to": "새시험직원" }, { "js": "document.querySelectorAll('dialog input[type=tel]').forEach(e => { e.value = '010-0000-0099'; })" }, "단추:추가"], "js": "!document.querySelector('dialog') && [...document.querySelectorAll('#main tbody input')].some(e => e.value === '새시험직원')" },
+    { "page": "members.html", "name": "멤버 빼기", "do": [{ "js": "window.before = document.querySelectorAll('#main tbody tr').length" }, "#main tbody tr:last-child button[aria-label$='빼기']", "단추:빼기"], "js": "!document.querySelector('dialog') && document.querySelectorAll('#main tbody tr').length === before - 1" },
+    { "page": "members.html", "name": "구분 더하기", "do": ["단추:구분", "dialog .btn.wide", { "set": "dialog .name:last-child input", "to": "시험구분" }, "단추:저장"], "js": "!document.querySelector('dialog') && FR.call('memberList').then(r => r.pos.some(p => p.name === '시험구분' && !p.deleted))" },
+    { "page": "members.html", "name": "근무 시간 목록 창", "do": ["단추:근무 시간"], "see": ["dialog .name input[type='time']", "단추:저장"] },
+    { "page": "members.html", "name": "휴대폰: 멤버 추가 창", "on": "phone", "do": ["단추:멤버 추가"], "see": ["dialog input[maxlength]", "단추:추가"] },
+
+    { "page": "todo.html", "name": "적고 추가하면 오늘까지에 나옴", "do": [".pick:first-child", { "set": ".add input[maxlength='200']", "to": "점검 할 일" }, "단추:추가"], "js": "[...document.querySelectorAll('.todo .nm')].some(e => e.value === '점검 할 일') && !document.querySelector('.add input').value" },
+    { "page": "todo.html", "name": "끝내면 오늘 완료로", "do": [".pick:first-child", { "set": ".add input[maxlength='200']", "to": "점검 끝낼 일" }, "단추:추가", { "js": "new Promise(r => setTimeout(r, 600)).then(() => [...document.querySelectorAll('.todo')].find(l => l.querySelector('.nm').value === '점검 끝낼 일').querySelector('.tick input').click())" }, { "js": "new Promise(r => setTimeout(r, 600))" }, ".pick:last-child"], "see": ["단추:되돌리기", "글자:점검 끝낼 일"] },
+    { "page": "todo.html", "name": "빼고 되살리기 창", "do": [".pick:first-child", { "set": ".add input[maxlength='200']", "to": "점검 뺄 일" }, "단추:추가", { "js": "new Promise(r => setTimeout(r, 600)).then(() => [...document.querySelectorAll('.todo')].find(l => l.querySelector('.nm').value === '점검 뺄 일').querySelector('.line > .btn:last-child').click())" }, "단추:빼기", { "js": "new Promise(r => setTimeout(r, 600))" }, "단추:삭제된 할 일"], "see": ["글자:점검 뺄 일", "단추:되살리기"] },
+    { "page": "todo.html", "name": "구분 더하기", "do": ["단추:구분", "dialog .btn.wide", { "set": "dialog .name:last-child input", "to": "점검구분" }, "단추:저장"], "js": "!document.querySelector('dialog') && [...document.querySelectorAll('.pick')].some(b => b.textContent.startsWith('점검구분'))" },
+    { "page": "todo.html", "name": "마감일 달력", "do": [".add .date"], "see": [".pop .calpop [data-d]"] },
+    { "page": "todo.html", "name": "휴대폰: 담당 고르기", "on": "phone", "do": [".add .people"], "see": [".pop .peoplepop input:checked"] },
+
+    { "page": "kit.html", "name": "알림", "do": ["단추:알림"], "see": [".toast"] },
+    { "page": "kit.html", "name": "입력 창에서 추가", "do": ["단추:기록 추가", { "set": "dialog input", "to": "시험" }, "단추:추가"], "see": ["글자:추가됨"], "js": "!document.querySelector('dialog')" },
+    { "page": "kit.html", "name": "확인 창", "do": ["단추:확인 창", "단추:저장"], "see": ["글자:저장됨"], "js": "!document.querySelector('dialog')" },
+    { "page": "kit.html", "name": "저장이 안 되면 창 안에 오류", "do": ["단추:오류 창", "단추:저장"], "see": ["dialog .error"] }
+  ]
+}
