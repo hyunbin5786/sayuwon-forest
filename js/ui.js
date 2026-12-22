@@ -15,7 +15,7 @@ const FR_UI = (() => {
     members: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.6-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
     log: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', leaf: 'M12 21v-9M12 15c-5 0-7-3-7-7 5 0 7 3 7 7zM12 12c0-5 3-8 8-8 0 5-3 8-8 8z', photo: 'M4 7h4l2-3h4l2 3h4v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     map: 'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13', box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
-    bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+    fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
   };
   const icon = name => svg('svg', { class: 'ic', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] || ICONS.leaf }));
 

@@ -27,18 +27,28 @@ a{color:inherit}
 .side .btn,.side .btn.icon{border-color:transparent;background:var(--side-on);color:var(--white)}
 .side .home{display:none}
 .side .art{position:relative;flex:1 1 0;min-height:0;margin:var(--sp-3) calc(-1*var(--sp-3)) 0;overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(transparent,black 48px);mask:linear-gradient(transparent,black 48px)}
-.side .art svg{position:absolute;left:0;bottom:0;width:100%}
+.side .art svg{position:absolute;left:0;bottom:0;width:var(--w-side-open)}
 .side .t1{fill:var(--side-tree-1)} .side .t2{fill:var(--side-tree-2)} .side .t3{fill:var(--side-tree-3)}
 .page{max-width:var(--w-page);margin:0 auto;padding:var(--sp-5) var(--sp-5) var(--sp-6)}
-@media (min-width:900px){ body{padding-left:var(--w-side)} }
+@media (min-width:900px){
+  body{padding-left:var(--w-side)}
+  .side .btn.fold{position:absolute;top:18px;right:var(--sp-2);width:36px;min-height:36px;background:transparent;color:var(--side-ink)} .side .btn.fold:hover{background:var(--side-on);color:var(--white)}
+  /* 접은 메뉴: 그림만 남김. 본문은 그만큼 넓어짐 */
+  .folded{--w-side:var(--w-side-fold)}
+  .folded .brand{justify-content:center;padding:0 0 var(--sp-2)} .folded .brand span,.folded .nav span,.folded .who span{display:none}
+  .folded .side .btn.fold{position:static;flex:none;width:auto;min-height:var(--tap);margin-bottom:3px}
+  .folded .nav a{justify-content:center;padding:0} .folded .who{padding-left:0}
+  .folded .site-name{left:50%;left:calc(var(--w-side)/2);transform:translateX(-50%);padding:var(--sp-3) var(--sp-1);writing-mode:vertical-rl}   /* 테스트 이름표가 본문을 덮지 않게 세로로 */
+}
 @media (max-width:899px){
   .side{position:relative;flex-direction:row;align-items:center;gap:var(--sp-2);width:auto;min-height:56px;padding:var(--sp-1) var(--sp-4)}
   .side>*{position:relative;z-index:1}
   .brand{margin-right:auto;min-height:var(--tap);padding:0}
-  .nav{display:none}
+  .nav,.side .btn.fold{display:none}
   .side .home{display:inline-flex}
   .who{padding:0}
   .side .art{position:absolute;z-index:0;inset:0 0 0 auto;width:220px;margin:0;-webkit-mask:linear-gradient(90deg,transparent,black 70%);mask:linear-gradient(90deg,transparent,black 70%)}
+  .side .art svg{width:100%}
   .page{padding:var(--sp-4) var(--sp-4) var(--sp-6)}
 }
 @media (max-width:420px){ .has-user .home span,.has-user .who span{display:none} }

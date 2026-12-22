@@ -96,8 +96,13 @@ const FR = (() => {
     document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
     if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
     const here = location.pathname.split('/').pop() || 'index.html', items = menuOf(user), out = async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); };
-    document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html' }, art.logo(), '산림생태복원'),
-      items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), m.name))),
+    // 메뉴 접기 (컴퓨터에서만 · 이 브라우저가 기억함)
+    const fold = FR_UI.iconBtn('fold', '', () => { store.set('fold', !store.get('fold')); setFold(); }); fold.classList.add('fold');
+    const setFold = () => { const on = !!store.get('fold') && items.length > 0; document.body.classList.toggle('folded', on); fold.title = on ? '메뉴 펴기' : '메뉴 접기'; fold.setAttribute('aria-label', fold.title); fold.setAttribute('aria-expanded', String(!on)); };
+    setFold();
+    document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html', 'aria-label': '산림생태복원 첫 화면' }, art.logo(), el('span', null, '산림생태복원')),
+      items.length > 0 && fold,
+      items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, title: m.name, 'aria-label': m.name, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), el('span', null, m.name)))),
       here !== 'index.html' && el('a', { class: 'btn home', href: 'index.html', 'aria-label': '첫 화면' }, icon('home'), el('span', null, '첫 화면')),
       user && el('div', { class: 'who' }, el('span', null, user.name), FR_UI.iconBtn('out', '로그아웃', out)),
       el('div', { class: 'art' }, art.side())));

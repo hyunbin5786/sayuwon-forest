@@ -14,7 +14,7 @@ FR.start(main => {
       card('입력 칸', field('이름', el('input', { value: '시험 작업' })), field('구역', select('구역', [['1', '시험 구역']], '1')), field('요일', FR.days('요일', '12345')), field('메모', el('textarea')), el('label', { class: 'check' }, el('input', { type: 'checkbox', checked: true }), '공휴일')),
       card('창 · 오류', row(btn('확인 창', ask), btn('빼기 창', del, 'warn'), btn('오류 창', bad)), FR.error('서버에 연결하지 못했습니다.')),
       card(null, FR.empty('기록 없음', btn('기록 추가', form))),
-      wide(card('아이콘', row(['home', 'work', 'members', 'log', 'leaf', 'photo', 'map', 'box', 'bin', 'left', 'right', 'up', 'plus', 'out'].map(n => el('span', { class: 'tag' }, FR.icon(n), n)))), 'w3'),
+      wide(card('아이콘', row(['home', 'work', 'members', 'log', 'leaf', 'photo', 'map', 'box', 'bin', 'left', 'right', 'up', 'plus', 'fold', 'out'].map(n => el('span', { class: 'tag' }, FR.icon(n), n)))), 'w3'),
       wide(FR.table(['이름', '수량', '상태'], [['시험 자료 1', '12', tag('완료')], ['시험 자료 2', '3', tag('대기')]]), 'w3')),
     el('div', { class: 'after' }, FR.hero('그림', '첫 화면')));
 }, { test: true });
