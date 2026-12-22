@@ -13,7 +13,7 @@ description: 산림생태복원팀 시스템에서 「푸시」 · 「메인에 
 4. **남은 것이 모두 내 것이면**: README 의 내 줄을 `메인까지` 로 고쳐 test 에 올리고 `git push origin origin/test:main`. 브랜치를 바꾸지 않는다(`git checkout main` 금지).
 5. **남의 것이 섞여 있으면** 내 것만 옮긴다:
    1. `git worktree add --detach <저장소 밖 임시 폴더> origin/main`
-   2. 그 폴더에서 `git cherry-pick <내 저장들 · 오래된 것부터>`. `?v=` 가 겹치면 메인 쪽 값을 받고 `tools\bump.ps1` 을 다시(HTML 파일을 통째로 받지 말고 내가 바꾼 줄은 살린다). 문서는 내 줄만.
+   2. 그 폴더에서 `git cherry-pick <내 저장들 · 오래된 것부터>`. `?v=` 가 겹치면 메인 쪽 값을 받고 `tools\bump.ps1` 을 다시(HTML 파일을 통째로 받지 말고 내가 바꾼 줄은 살린다). 문서는 내 줄만. `docs/코드-지도.md` 가 겹치면 아무 쪽이나 받고 `tools\map.ps1` 을 다시.
    3. 다른 코드가 겹치면 **멈춘다**. 「이 기능은 ○○ 가 먼저 메인에 가야 합니다」 라고 알리고, 남의 것을 함께 올려 풀지 않는다.
    4. `git diff origin/main --stat` 으로 남의 것이 없는지, `git diff origin/test -- <내 파일들>` 로 빠진 것이 없는지 본다. 가짜 DB 로 다시 띄워 본다. README 의 내 줄은 `메인까지`.
    5. `git push origin HEAD:main` → `git worktree remove <임시 폴더>`

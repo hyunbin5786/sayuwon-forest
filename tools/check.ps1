@@ -37,6 +37,8 @@ $a = @([regex]::Matches($worker, '(?m)^  `(CREATE [^`]+)`') | ForEach-Object { (
 Row 'DB 표' ($a.Count -gt 0 -and ($a -join '|') -eq ($b -join '|')) 'worker.js 와 schema.sql 견줌' 'cloudflare\worker.js 의 SCHEMA 와 cloudflare\schema.sql 을 똑같이 맞춥니다.'
 $vs = @(Get-ChildItem -LiteralPath $Repo -Filter '*.html' | ForEach-Object { [regex]::Matches([IO.File]::ReadAllText($_.FullName, $Utf8), '\?v=(\w+)') } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 Row '?v= 값' ($vs.Count -eq 1) ($vs -join ' · ') '?v= 를 맞춥니다:  tools\bump.ps1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'map.ps1') -Check | Out-Null
+Row '코드 지도' ($LASTEXITCODE -eq 0) $(if ($LASTEXITCODE -eq 0) { '코드와 같음' } else { '코드와 다름' }) '코드 지도를 다시 만듭니다:  tools\map.ps1'
 
 # ---- 서버와 DB
 $fileApi = Get-FileApi
