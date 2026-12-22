@@ -26,14 +26,14 @@
   }
   const cell = (d, m) => cells.get(d + m.id);
   const isOff = e => !e || !e.pos_id || FULL.includes(e.leave);
-  // 그날 근무표에 보이는 사람: 뺀 날부터 · 유효기간 뒤에는 보이지 않음
-  const people = d => D.members.filter(m => cell(d, m) && (!m.deleted || d < kst(m.deleted)) && (!m.until || d <= m.until));
+  // 그날 근무표에 보이는 사람: 뺀 날부터는 보이지 않음
+  const people = d => D.members.filter(m => cell(d, m) && (!m.deleted || d < kst(m.deleted)));
   // 보일 구분: 지금 있는 구분 + 뺐지만 이 날들에 이름이 남은 구분
   const posOf = days => D.pos.filter(p => !p.deleted || days.some(d => people(d).some(m => { const e = cell(d, m); return !isOff(e) && e.pos_id === p.id; })));
-  const hasPos = m => !m.deleted && D.pos.some(p => p.id === m.pos_id && !p.deleted);   // 근무표에 넣는 사람
+  const on = m => !m.deleted;   // 근무표에 넣는 사람 = 지금 있는 멤버 모두
   const usual = m => m.t_in && m.t_out;
-  const missing = ym => (months.has(ym) && last(ym) >= D.today ? D.members.filter(m => hasPos(m)
-    && range(D.today > ym + '-01' ? D.today : ym + '-01', last(ym)).some(d => (!m.until || d <= m.until) && !cell(d, m))) : []);
+  const missing = ym => (months.has(ym) && last(ym) >= D.today ? D.members.filter(m => on(m)
+    && range(D.today > ym + '-01' ? D.today : ym + '-01', last(ym)).some(d => !cell(d, m))) : []);
 
   // ---------- 저장 ----------
   function askReason(title) {   // 확정한 달을 고칠 때 · 취소하면 null
@@ -126,7 +126,7 @@
         M && miss.length > 0 && btn(`새 멤버 채우기 ${miss.length}`, () => fill({}, [ym])), M && btn('월 집계', () => safe(sum)), M && btn('수정 기록', () => safe(logs)),
         M && last(ym) >= D.today && btn('다시 채우기', refill), M && btn(M.fixed ? '확정 취소' : '확정', () => fix(!M.fixed), M.fixed ? '' : ' main')),
       ...(M ? [phone ? month() : grid()].flat() : []),
-      ...(M ? [] : [el('div', { class: 'empty' }, el('p', null, `${ymText(ym)} 근무표 없음`), D.members.some(hasPos) ? btn('근무표 만들기', () => fill({}, []), ' main') : el('a', { class: 'btn main', href: 'members.html' }, '멤버 추가'))]));
+      ...(M ? [] : [el('div', { class: 'empty' }, el('p', null, `${ymText(ym)} 근무표 없음`), D.members.some(on) ? btn('근무표 만들기', () => fill({}, []), ' main') : el('a', { class: 'btn main', href: 'members.html' }, '멤버 추가'))]));
   }
 
   // ---------- 확정 · 다시 채우기 · 집계 · 기록 ----------
@@ -134,7 +134,7 @@
     const ym = ymOf(day), w = FR.dialog(FR.form(null, [el('h2', null, `${ymText(ym)} 근무표를 ${on ? '확정할까요?' : '다시 작성 중으로 바꿀까요?'}`), acts(() => w.close(), on ? '확정' : '확정 취소')], async () => { await FR.call('workFix', { ym, on }); w.close(); await load(); }));
   }
   function refill() {
-    const ym = ymOf(day), who = el('select', null, el('option', { value: '' }, '모두'), D.members.filter(hasPos).map(m => el('option', { value: m.id }, m.name)));
+    const ym = ymOf(day), who = el('select', null, el('option', { value: '' }, '모두'), D.members.filter(on).map(m => el('option', { value: m.id }, m.name)));
     const from = D.today > ym + '-01' ? D.today : ym + '-01';
     const w = FR.dialog(FR.form(null, [el('h2', null, '근무 기본대로 다시 채우기'), el('p', { class: 'sub' }, `${dayText(from)} ~ ${dayText(last(ym))}`), field('멤버', who), acts(() => w.close(), '다시 채우기', null, ' warn')],
       async () => { if (await change('workFill', { ym, reset: true, member: who.value }, [ym])) w.close(); }));
