@@ -99,20 +99,23 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .page.wide{max-width:var(--w-wide)}
 .week{width:100%;border-collapse:collapse;table-layout:fixed;background:var(--card)}
 .week th,.week td{border:1px solid var(--line);padding:var(--sp-1);vertical-align:top}
-.week th:first-child{width:92px;vertical-align:middle;font-size:var(--fs-s)}
-.week thead th{background:var(--green-soft);padding:0}
-.week thead button{width:100%;min-height:var(--tap);border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
-.week thead button:disabled{cursor:default}
-.week thead small{display:block;font-size:var(--fs-s);font-weight:400}
-.week td{height:52px}
+.week th:first-child{width:80px;vertical-align:middle;font-size:var(--fs-s)}
+.week thead th{position:sticky;top:0;z-index:2;padding:var(--sp-2) 0;background:var(--green-soft);box-shadow:0 1px 0 var(--line)}   /* 아래로 내려도 요일이 보임 */
+.week tbody{border-top:2px solid var(--green)}
+.week .dates th{padding:0;background:var(--green-soft)}
+.week .dates button{width:100%;min-height:28px;padding:0 var(--sp-1);border:0;background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.week .dates small{margin-left:var(--sp-1);font-size:var(--fs-s);font-weight:400}
+.week .dates .today{background:var(--green);color:var(--white)}
+.week td{height:28px;padding:1px}
 .week td.today{background:var(--green-soft)}
 .week td.none{background:var(--bg)}
 .week td.over{outline:2px dashed var(--green);outline-offset:-3px}
 .week .rest th,.week .rest td{background:var(--bg)}
 th.sun,.cal .sun{color:var(--red)} th.sat,.cal .sat{color:var(--blue)}
-.week thead .today button{text-decoration:underline;text-underline-offset:4px}
 .chip{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-1);max-width:100%;margin:2px;padding:3px 9px;border:1px solid var(--green);border-radius:var(--r-l);background:var(--white);color:var(--green-dark);font:inherit;font-size:var(--fs-s);font-weight:600;text-align:left;cursor:pointer}
 .chip[draggable=true]{cursor:grab}
+.week .chip{margin:1px;padding:1px 8px}
+@media (max-width:1023px){ .week th:first-child{width:56px} .week .chip{padding:1px 5px} .week .chip small{letter-spacing:-.04em} }   /* 좁은 창에서 시각이 두 줄로 잘리지 않게 */
 .chip.off{border-style:dashed;border-color:var(--line);color:var(--muted);font-weight:400}
 .chip small{font-size:inherit;font-weight:400}
 .chip.lv small{color:var(--wait)}
