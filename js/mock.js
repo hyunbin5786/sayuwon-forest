@@ -9,12 +9,13 @@ window.FR_MOCK = (() => {
   const stmt = (sql, args = []) => {
     const rows = () => { const st = db.prepare(sql), out = []; try { st.bind(args); while (st.step()) out.push(st.getAsObject()); } finally { st.free(); } return out; };
     return {
+      read: /^\s*SELECT/i.test(sql),
       bind: (...a) => { if (a.some(x => x === undefined)) throw new Error('D1: undefined 는 넣을 수 없음'); return stmt(sql, a); },
       all: async () => ({ results: rows() }), first: async () => rows()[0] || null,
       run: async () => { db.run(sql, args); return { meta: { changes: /^\s*CREATE/i.test(sql) ? 0 : db.getRowsModified() } }; },
     };
   };
-  const DB = { prepare: s => stmt(s), async batch(list) { db.run('BEGIN'); try { const out = []; for (const s of list) out.push(await s.run()); db.run('COMMIT'); return out; } catch (e) { db.run('ROLLBACK'); throw e; } } };
+  const DB = { prepare: s => stmt(s), async batch(list) { db.run('BEGIN'); try { const out = []; for (const s of list) out.push(await (s.read ? s.all() : s.run())); db.run('COMMIT'); return out; } catch (e) { db.run('ROLLBACK'); throw e; } } };
   const env = { DB, SETUP_KEY: 'mock-setup-key', TEST_SYNC_KEY: 'mock-sync-key' };
   const ctx = { role: 'test', ip: '127.0.0.1' };
   const ready = (async () => {

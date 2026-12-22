@@ -2,6 +2,7 @@
 (() => {
   const { el, field } = FR, DOW = '일월화수목금토', WEEK = [1, 2, 3, 4, 5, 6, 0], HEAD = ['이름', '팀', '직책', '기본 구분', '근무유형', '근무 요일', '공휴일', '유효기간', ''];
   let main, D, body, count, team = '', find = '', line = Promise.resolve(), busy = 0;
+  const wait = new Map();   // 멤버 → 아직 안 보낸 칸
   const live = L => L.filter(x => !x.deleted);
   const korNow = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 
@@ -44,11 +45,13 @@
     count.textContent = L.length === D.members.length ? `${L.length}명` : `${L.length} / ${D.members.length}명`;
     body.replaceChildren(...(L.length ? L.map(row) : [el('tr', { class: 'none' }, el('td', { colspan: HEAD.length, class: 'empty' }, '멤버 없음'))]));
   }
-  // 고친 칸 하나만 보냄. 차례로 저장하고, 안 되면 까닭을 알리고 저장된 값으로 되돌림
+  // 고친 칸만 보냄. 앞의 저장을 기다리는 동안 같은 멤버에서 고친 칸은 묶어서 한 번에. 안 되면 까닭을 알리고 저장된 값으로 되돌림
   function save(m, set) {
-    busy++;
+    if (wait.has(m)) { Object.assign(wait.get(m), set); return; }
+    wait.set(m, set); busy++;
     line = line.then(async () => {
-      try { Object.assign(m, (await FR.call('memberSet', { id: m.id, set })).member); FR.toast(`${m.name} · 저장됨`); }
+      const go = wait.get(m); wait.delete(m);
+      try { Object.assign(m, (await FR.call('memberSet', { id: m.id, set: go })).member); FR.toast(`${m.name} · 저장됨`); }
       catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); try { await load(); } catch (_) {} } finally { busy--; }
     });
   }
@@ -113,6 +116,7 @@
 
   FR.start(box => {
     main = box; main.classList.add('wide');
+    addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });   // 저장이 끝나기 전에 닫으면 물음
     document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !busy && !document.querySelector('dialog') && !(body && body.contains(document.activeElement))) load().catch(() => {}); });   // 다른 창에 갔다 오면 새로 받음
     return load();
   }, { admin: true });

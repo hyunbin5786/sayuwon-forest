@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 첫 관리자 등록 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 3 };
+const INFO = { app: 'sayuwon-forest', api: 4 };
 // 로그인: 아직 쓰지 않음 (false = 주소를 아는 사람은 누구나 보고 고침). 켤 때는 js/common.js 의 LOGIN 도 함께 true 로 하고, 멤버의 연락처를 먼저 넣는다
 const LOGIN = false;
 
@@ -144,8 +144,9 @@ const KINDS = { team: 'teams', pos: 'pos', type: 'types' };   // 팀 · 근무 �
 const lists = async env => { const L = await all(env, `SELECT id, kind, name, base, deleted FROM lists ORDER BY ord, rowid`), of = k => L.filter(x => x.kind === k); return { teams: of('team'), pos: of('pos'), types: of('type').sort((a, b) => (a.name < b.name ? -1 : 1)) }; };
 const inList = async (env, kind, id) => !!(await env.DB.prepare(`SELECT 1 AS x FROM lists WHERE id = ? AND kind = ? AND deleted = ''`).bind(id, kind).first());
 // 뺀 멤버도 함께 줌 (지난 근무표에 이름이 남아야 함) — deleted 로 가림
-const members = env => all(env, `SELECT m.id, m.name, m.updated, m.deleted, COALESCE(i.team_id, '') AS team_id, COALESCE(i.pos_id, '') AS pos_id, COALESCE(i.t_in, '') AS t_in, COALESCE(i.t_out, '') AS t_out,
-  COALESCE(i.days, '') AS days, COALESCE(i.hol_work, 0) AS hol_work, COALESCE(i.until, '') AS until, COALESCE(i.job, '') AS job FROM members m LEFT JOIN member_info i ON i.member_id = m.id ORDER BY m.name, m.id`);
+const MEMBER_ROW = `SELECT m.id, m.name, m.updated, m.deleted, COALESCE(i.team_id, '') AS team_id, COALESCE(i.pos_id, '') AS pos_id, COALESCE(i.t_in, '') AS t_in, COALESCE(i.t_out, '') AS t_out,
+  COALESCE(i.days, '') AS days, COALESCE(i.hol_work, 0) AS hol_work, COALESCE(i.until, '') AS until, COALESCE(i.job, '') AS job FROM members m LEFT JOIN member_info i ON i.member_id = m.id`;
+const members = env => all(env, `${MEMBER_ROW} ORDER BY m.name, m.id`);
 const memberList = async env => ({ members: (await members(env)).filter(m => !m.deleted), ...(await lists(env)) });
 
 const cleanDays = v => [...new Set(text(v).replace(/[^0-6]/g, ''))].sort().join('');
@@ -167,17 +168,32 @@ async function memberSave(env, req, ctx) {
 }
 // 표의 칸 하나 고치기: set = 바꿀 칸만. 최신 값 위에 그 칸만 얹으므로 두 사람이 같은 멤버의 다른 칸을 고쳐도 서로 지우지 않음
 const CELLS = ['name', 'team_id', 'job', 'pos_id', 't_in', 't_out', 'days', 'hol_work', 'until'];
-async function memberSet(env, req, ctx) {
-  const id = text(req.id), set = Object.fromEntries(Object.entries(req.set && typeof req.set === 'object' ? req.set : {}).filter(([k]) => CELLS.includes(k))), find = async () => (await members(env)).find(m => m.id === id && !m.deleted);
+async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (읽기 한 번 · 쓰기 한 번)
+  const id = text(req.id), set = Object.fromEntries(Object.entries(req.set && typeof req.set === 'object' ? req.set : {}).filter(([k]) => CELLS.includes(k)));
   if (!Object.keys(set).length) throw new Fail('bad_request');
-  for (let n = 0; ; n++) {
-    const m = await find(); if (!m) throw new Fail('no_member');
-    if (!m.t_in) { m.t_in = '08:00'; m.t_out = '18:00'; }
-    if (m.team_id && !(await inList(env, 'team', m.team_id))) m.team_id = '';
-    if (m.pos_id && !(await inList(env, 'pos', m.pos_id))) m.pos_id = '';
-    try { await memberSave(env, { ...m, ...set }, ctx); break; } catch (e) { if (e.code !== 'changed' || n > 2) throw e; }
+  if ('name' in set) set.name = cleanName(set.name);
+  if ('until' in set) set.until = set.until ? cleanDay(set.until) : '';
+  if ('days' in set) set.days = cleanDays(set.days);
+  if ('hol_work' in set) set.hol_work = set.hol_work ? 1 : 0;
+  if ('job' in set && !JOBS.includes(set.job)) throw new Fail('bad_request');
+  for (let n = 0; n < 5; n++) {
+    const [a, b, c] = await env.DB.batch([env.DB.prepare(`${MEMBER_ROW} WHERE m.id = ? AND m.deleted = ''`).bind(id), env.DB.prepare(`SELECT id, kind FROM lists WHERE deleted = ''`), env.DB.prepare(`SELECT id FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(set.name || '', id)]);
+    const old = a.results[0], has = (kind, v) => b.results.some(x => x.kind === kind && x.id === v); if (!old) throw new Fail('no_member');
+    if (c.results.length) throw new Fail('same_name');
+    if (!old.t_in) { old.t_in = '08:00'; old.t_out = '18:00'; }
+    if (!has('team', old.team_id)) old.team_id = '';
+    if (!has('pos', old.pos_id)) old.pos_id = '';
+    const m = { ...old, ...set, updated: `${now()}~${random(3)}` };   // 뒤의 글자 = 같은 순간에 고친 두 사람을 가리기 위함
+    [m.t_in, m.t_out] = cleanType(`${text(m.t_in)}~${text(m.t_out)}`).split('~');
+    if ((m.team_id && !has('team', m.team_id)) || (m.pos_id && !has('pos', m.pos_id))) throw new Fail('gone');
+    const [w] = await env.DB.batch([   // 읽은 뒤 다른 사람이 고쳤으면(updated 가 다르면) 둘 다 쓰지 않고 다시
+      env.DB.prepare(`UPDATE members SET name = ?, updated = ?, updated_by = ? WHERE id = ? AND deleted = '' AND updated = ?`).bind(m.name, m.updated, ctx.me.name, id, old.updated),
+      env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND updated = ?10)
+        ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = ?9`).bind(id, m.team_id, m.pos_id, m.t_in, m.t_out, m.days, m.hol_work, m.until, m.job, m.updated),
+    ]);
+    if (w.meta.changes) return { member: m };
   }
-  return { member: await find() };
+  throw new Fail('changed');
 }
 // 줄을 지우지 않고 뺀 일시를 적음. 로그인을 쓸 때: 자기 자신과 마지막 관리자는 뺄 수 없음
 async function memberDel(env, req, ctx) {
