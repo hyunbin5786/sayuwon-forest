@@ -10,10 +10,10 @@
 | 서버 (Cloudflare Worker) | `api` | `api-test` |
 | DB (D1 · Variable name `DB`) | `forest` | `forest-test` |
 
-- 화면: `index.html`(메뉴) · `work.html`(근무일정표) · `members.html`(멤버 관리 · 팀 · 구분 · 근무 기본) + `js/common.js`(공통 `FR`) + `css/tokens.css`(색 · 크기) + `css/app.css`(모양)
+- 화면: `index.html`(메뉴) · `work.html`(근무일정표) · `members.html`(멤버 관리 · 구분 · 근무 기본) + `js/common.js`(공통 `FR`) + `css/tokens.css`(색 · 크기) + `css/app.css`(모양)
 - 서버: `cloudflare/worker.js` 한 파일을 두 서버가 같이 쓴다. 표는 서버가 스스로 만든다.
 - 메뉴를 하나씩 더해 간다. **로그인은 아직 끔**(사용자가 정함 · 2026-12-22): `worker.js` 와 `js/common.js` 의 `LOGIN = false`. 주소를 아는 누구나 보고 고칠 수 있으므로, 끄고 있는 동안 연락처 · 사번 · 주소처럼 민감한 칸을 더하지 않는다. 켜려면 두 `LOGIN` 을 `true` 로 하고, 멤버 관리에 연락처 · 권한 칸을 더하고, 서버에 `SETUP_KEY` 를 넣어 첫 관리자를 등록한다(코드는 남아 있음).
-- 멤버 관리: 표의 칸 하나씩 저장(`memberSet` — 최신 값 위에 그 칸만 얹음). 팀 · 구분 · 근무유형은 `lists`(근무유형 이름 = 「08:00~18:00」 · 팀의 `base` = 추가할 때 채울 기본 값).
+- 멤버 관리: 표의 칸 하나씩 저장(`memberSet` — 최신 값 위에 그 칸만 얹음). 구분 · 근무유형은 `lists`(근무유형 이름 = 「08:00~18:00」). 한 팀만 쓰므로 팀은 화면에서 없앰(사용자가 정함 · 서버의 `team_id` · `base` 와 자료는 그대로).
 - 근무일정표: `work_entries` 한 줄 = 한 사람의 하루(`pos_id` 가 비면 휴무). 있는 달을 다시 채울 때 지난 날은 고치지 않는다. 확정한 달은 사유(`reason`)가 있어야 고쳐진다.
 - 사유원 운영 시스템(`sayuwon-sales`)과는 다른 저장소 · 다른 Cloudflare 계정이다. 그쪽은 고치지 않는다.
 
