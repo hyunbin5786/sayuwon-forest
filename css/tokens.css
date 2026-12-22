@@ -1,30 +1,42 @@
-/* 공통 값 — 모든 화면의 색 · 글자 크기 · 모서리 · 간격은 여기 한 곳에서만 정한다. 다른 CSS 는 var(--이름) 만 쓴다 */
+/* 공통 값 「깊은 숲」 — 모든 화면의 색 · 글자 크기 · 모서리 · 간격은 여기 한 곳에서만 정한다. 다른 CSS 는 var(--이름) 만 쓴다
+   글자 색을 바꿀 때는 놓이는 바탕과의 대비가 4.5 이상이어야 한다 (규칙: docs/디자인.md) */
 :root{
   --font:"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
-  /* 색 */
+  /* 바탕 · 글자 */
   --white:#ffffff;
-  --bg:#f3f4ee;          /* 바탕 */
+  --bg:#f3f6f1;          /* 바탕 */
   --card:#ffffff;        /* 상자 */
-  --ink:#23281f;         /* 글자 */
-  --muted:#666d5f;       /* 보조 글자 */
-  --line:#d9ddd0;        /* 선 */
-  --green:#2f5a3a;       /* 머리줄 · 주 단추 */
-  --green-dark:#234630;
-  --green-soft:#e3eddf;
-  --red:#a63a26;         /* 지우기 · 오류 */
-  --red-soft:#f8e4df;
+  --ink:#33413a;         /* 글자 */
+  --muted:#5f6d64;       /* 보조 글자 */
+  --line:#e0e8de;        /* 선 */
+  --line-soft:#eff3ed;   /* 표 안의 더 옅은 선 */
+  /* 초록 (주 단추 · 고른 것 · 이름표) */
+  --main:#4a7256;
+  --main-d:#335540;
+  --soft:#e4eee3;
+  /* 뜻이 있는 색: 글자 + 옅은 바탕 한 쌍 */
+  --wait:#7f5a26; --wait-s:#f8efda;      /* 대기 · 휴가 */
+  --info:#44698c; --info-s:#e6eef5;      /* 진행 중 */
+  --red:#9c4a40;  --red-s:#f7e8e5;       /* 지연 · 지우기 · 오류 · 일요일 */
+  --blue:#4b7199;                        /* 토요일 */
+  /* 왼쪽 메뉴 (휴대폰은 머리줄) */
+  --side:#466b57; --side-on:#567b67; --side-ink:#e6efe8; --side-logo:#cfe2d3;
+  /* 숲 그림: 뒤 · 가운데 · 앞 */
+  --side-tree-1:#557b66; --side-tree-2:#3d604d; --side-tree-3:#335442;
+  --hero-1:#f8faf5; --hero-2:#e7f0e6;    /* 첫 화면 그림의 하늘 (위 · 아래) */
+  --hero-tree-1:#d3e2d5; --hero-tree-2:#a9c6b0; --hero-tree-3:#7ba488;
   --test:#d32f2f;        /* 배포가 아닌 사이트의 테두리 · 이름표 */
-  --wait:#8a4000;        /* 작성 중 · 휴가 */
-  --wait-soft:#fbead6;
-  --blue:#2a5a9a;        /* 토요일 */
-  --shade:rgba(20,28,18,.45);    /* 창 뒤 어두운 바탕 */
+  --shade:rgba(45,60,50,.38);            /* 창 뒤 어두운 바탕 */
   /* 글자 크기 */
-  --fs-xs:11px; --fs-s:13px; --fs-m:15px; --fs-input:16px; --fs-l:18px; --fs-xl:22px;
-  /* 모서리 · 간격 · 크기 */
-  --r-s:6px; --r-m:10px; --r-l:14px;
+  --fs-xs:11px; --fs-s:13px; --fs-m:15px; --fs-input:16px; --fs-l:17px; --fs-xl:22px; --fs-num:26px;
+  /* 모서리 (잎 = 오늘 표시) */
+  --r-s:7px; --r-m:10px; --r-l:16px; --r-full:99px; --r-leaf:50% 4px 50% 50%;
+  /* 간격 */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:40px;
+  /* 크기 */
   --frame:5px;           /* 테스트 사이트 테두리 */
-  --tap:44px;            /* 단추 · 칸 높이 */
-  --w-page:960px; --w-wide:1400px; --w-box:380px;
-  --shadow:0 2px 10px rgba(30,45,25,.10); --shadow-l:0 12px 40px rgba(20,30,18,.28);
+  --tap:42px;            /* 단추 · 칸 높이 */
+  --w-side:212px; --w-page:1400px; --w-box:380px; --w-big:640px;
+  --h-hero:210px;
+  --shadow-l:0 14px 40px rgba(30,45,35,.2);
 }

@@ -1,44 +1,31 @@
 // 멤버 관리: 모든 칸을 표에서 바로 고침 (고르거나 칸에서 나가면 저장). 근무일정표가 이 값으로 채워짐
 (() => {
-  const { el, field } = FR, DOW = '일월화수목금토', WEEK = [1, 2, 3, 4, 5, 6, 0], HEAD = ['이름', '직책', '근무 시간', '근무 요일', '공휴일', ''];
+  const { el, field, btn, select, acts } = FR, HEAD = ['이름', '직책', '근무 시간', '근무 요일', '공휴일', ''];
   let main, D, body, count, find = '', line = Promise.resolve(), busy = 0;
   const wait = new Map();   // 멤버 → 아직 안 보낸 칸
   const live = L => L.filter(x => !x.deleted);
 
   // ---------- 칸 조각 (표와 추가 창이 같이 씀) ----------
-  const select = (label, opts, cur, onchange) => { const s = el('select', { 'aria-label': label, onchange: onchange && (() => onchange(s.value)) }, opts.map(([v, t]) => el('option', { value: v }, t))); s.value = cur; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
   const typeOpts = cur => { const L = live(D.types).map(t => t.name); if (cur && !L.includes(cur)) L.push(cur); return L.sort().map(t => [t, t]); };   // 목록에서 뺀 시간을 쓰는 사람도 그대로 보임
   const JOB = [['', '팀원'], ['팀장', '팀장']], HOL = [['', '휴무'], ['1', '근무']];
   const typeOf = m => (m.t_in ? `${m.t_in}~${m.t_out}` : '08:00~18:00');
   const typeSet = v => ({ t_in: v.slice(0, 5), t_out: v.slice(6) });
-  function daysBox(label, cur, onchange) {
-    const L = WEEK.map(w => el('input', { type: 'checkbox', value: String(w), checked: cur.includes(w), 'aria-label': DOW[w], onchange: () => onchange && onchange(box.read()) }));
-    const box = el('div', { class: 'days', role: 'group', 'aria-label': label }, L.map((c, i) => el('label', null, c, el('span', { 'aria-hidden': 'true' }, DOW[WEEK[i]]))));
-    box.read = () => L.filter(c => c.checked).map(c => c.value).sort().join(''); box.write = v => L.forEach(c => { c.checked = v.includes(c.value); });
-    return box;
-  }
-  function trash(label, onclick) {
-    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
-    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', 'M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6'); svg.append(p);
-    return el('button', { class: 'btn icon', type: 'button', title: '빼기', 'aria-label': label, onclick }, svg);
-  }
+  const trash = (label, onclick) => { const b = FR.iconBtn('bin', label, onclick); b.title = '빼기'; return b; };
 
   // ---------- 표 ----------
   async function load() { D = await FR.call('memberList'); draw(); }
   function draw() {
     const search = el('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', value: find, oninput: () => { find = search.value; fill(); } });
-    const btn = (label, fn, cls) => el('button', { class: 'btn' + (cls || ''), type: 'button', onclick: fn }, label);
     body = el('tbody'); count = el('span', { class: 'count' });
     main.replaceChildren(
-      el('div', { class: 'head' }, el('h1', null, '멤버 관리 ', count), btn('멤버 추가', addOpen, ' main')),
-      el('div', { class: 'bar' }, search, btn('구분', () => names('pos')), btn('근무 시간', () => names('type'))),
-      el('table', { class: 'mt' }, el('thead', null, el('tr', null, HEAD.map(h => el('th', { scope: 'col' }, h)))), body));
+      FR.bar(['멤버 관리 ', count], search, btn('구분', () => names('pos')), btn('근무 시간', () => names('type')), btn('멤버 추가', addOpen, 'main')),
+      FR.table(HEAD, body, 'mt'));
     fill();
   }
   function fill() {
     const q = find.trim(), L = D.members.filter(m => m.name.includes(q));
     count.textContent = L.length === D.members.length ? `${L.length}명` : `${L.length} / ${D.members.length}명`;
-    body.replaceChildren(...(L.length ? L.map(row) : [el('tr', { class: 'none' }, el('td', { colspan: HEAD.length, class: 'empty' }, '멤버 없음'))]));
+    body.replaceChildren(...(L.length ? L.map(row) : [el('tr', { class: 'none' }, el('td', { colspan: HEAD.length }, FR.empty('멤버 없음')))]));
   }
   // 고친 칸만 보냄. 앞의 저장을 기다리는 동안 같은 멤버에서 고친 칸은 묶어서 한 번에. 안 되면 까닭을 알리고 저장된 값으로 되돌림
   function save(m, set) {
@@ -55,20 +42,17 @@
     const name = el('input', { class: 'nm', maxlength: 30, autocomplete: 'off', 'aria-label': n('이름'), value: m.name, onchange: () => { const v = name.value.trim(); if (!v) { name.value = m.name; return; } if (v !== m.name) save(m, { name: v }); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) name.blur(); } });
     const cells = [name, select(n('직책'), JOB, m.job, v => save(m, { job: v })),
       select(n('근무 시간'), typeOpts(typeOf(m)), typeOf(m), v => save(m, typeSet(v))),
-      daysBox(n('근무 요일'), m.days, v => save(m, { days: v })), select(n('공휴일'), HOL, m.hol_work ? '1' : '', v => save(m, { hol_work: !!v })), trash(n('빼기'), () => remove(m))];
+      FR.days(n('근무 요일'), m.days, v => save(m, { days: v })), select(n('공휴일'), HOL, m.hol_work ? '1' : '', v => save(m, { hol_work: !!v })), trash(n('빼기'), () => remove(m))];
     return el('tr', null, cells.map((c, i) => { const td = el('td', { class: `c${i}` }, c); if (HEAD[i]) td.dataset.h = HEAD[i]; return td; }));
   }
-  const acts = (close, label, cls) => el('div', { class: 'acts' }, el('span', { class: 'left' }), el('button', { class: 'btn', type: 'button', onclick: close }, '취소'), el('button', { class: 'btn main' + (cls || '') }, label));
-  function remove(m) {
-    const d = FR.dialog(FR.form(null, [el('h2', null, `${m.name} 멤버를 뺄까요?`), acts(() => d.close(), '빼기', ' warn')], async () => { await FR.call('memberDel', { id: m.id }); d.close(); await load(); }));
-  }
+  const remove = m => FR.confirm(`${m.name} 멤버를 뺄까요?`, '빼기', async () => { await FR.call('memberDel', { id: m.id }); await load(); }, { warn: true });
 
   // ---------- 멤버 추가 ----------
   function addOpen() {
     const name = el('input', { required: true, maxlength: 30, autocomplete: 'off' }), job = select('직책', JOB, '');
-    const ty = select('근무 시간', typeOpts(), live(D.types)[0].name), days = daysBox('근무 요일', '12345'), hol = select('공휴일', HOL, '');
+    const ty = select('근무 시간', typeOpts(), live(D.types)[0].name), days = FR.days('근무 요일', '12345'), hol = select('공휴일', HOL, '');
     const d = FR.dialog(FR.form(null, [el('h2', null, '멤버 추가'), field('이름', name), el('div', { class: 'two' }, field('직책', job), field('근무 시간', ty)),
-      el('div', { class: 'field' }, el('span', null, '근무 요일'), days), field('공휴일', hol), acts(() => d.close(), '추가')],
+      field('근무 요일', days), field('공휴일', hol), acts(() => d.close(), '추가')],
     async () => {
       await FR.call('memberSave', { name: name.value, job: job.value, ...typeSet(ty.value), days: days.read(), hol_work: !!hol.value });
       d.close(); await load();
@@ -82,18 +66,18 @@
       const [a, z] = type && x ? x.name.split('~') : ['08:00', '18:00'];
       const nm = el('input', { required: true, maxlength: 30, autocomplete: 'off', 'aria-label': `${label} 이름`, value: x ? x.name : '' }), tin = el('input', { type: 'time', required: true, 'aria-label': '출근', value: a }), tout = el('input', { type: 'time', required: true, 'aria-label': '퇴근', value: z });
       const r = el('div', { class: 'name' }, type ? [tin, '~', tout] : nm,
-        !type && el('button', { class: 'btn', type: 'button', 'aria-label': '위로', onclick: () => { if (r.previousElementSibling) r.previousElementSibling.before(r); } }, '↑'),
+        !type && FR.iconBtn('up', '위로', () => { if (r.previousElementSibling) r.previousElementSibling.before(r); }),
         trash(`${label} 빼기`, () => { if (x) del.push(x.id); rows.delete(r); r.remove(); }));
       rows.set(r, () => ({ id: x ? x.id : '', name: type ? `${tin.value}~${tout.value}` : nm.value }));
       box.append(r); return type ? tin : nm;
     };
     live(type ? D.types : D.pos).forEach(add);
-    const d = FR.dialog(FR.form(null, [el('h2', null, label), box, el('button', { class: 'btn wide', type: 'button', onclick: () => add(null).focus() }, `＋ ${label}`), acts(() => d.close(), '저장')],
+    const d = FR.dialog(FR.form(null, [el('h2', null, label), box, btn([FR.icon('plus'), label], () => add(null).focus(), 'wide'), acts(() => d.close(), '저장')],
       async () => { await FR.call('listSave', { kind, del, items: [...box.children].map(r => rows.get(r)()) }); d.close(); await load(); }));
   }
 
   FR.start(box => {
-    main = box; main.classList.add('wide');
+    main = box;
     addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });   // 저장이 끝나기 전에 닫으면 물음
     document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !busy && !document.querySelector('dialog') && !(body && body.contains(document.activeElement))) load().catch(() => {}); });   // 다른 창에 갔다 오면 새로 받음
     return load();

@@ -1,9 +1,11 @@
-// 모든 화면이 맨 먼저 읽는 공통 — 어느 사이트인지 · 브라우저 저장소 · 서버 요청 · 로그인 · 머리줄 · 창
+// 모든 화면이 맨 먼저 읽는 공통 — 어느 사이트인지 · 브라우저 저장소 · 서버 요청 · 로그인 · 왼쪽 메뉴. 화면 조각은 js/ui.js
 const FR = (() => {
-  // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 ----------
+  const { el, icon, art, error, dialog, acts } = FR_UI;
+
+  // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS) ----------
   const MENU = [
-    { name: '근무일정표', href: 'work.html' },
-    { name: '멤버 관리', href: 'members.html', admin: true },
+    { name: '근무일정표', href: 'work.html', icon: 'work' },
+    { name: '멤버 관리', href: 'members.html', icon: 'members', admin: true },
   ];
 
   // 로그인: 아직 쓰지 않음. 켤 때는 cloudflare/worker.js 의 LOGIN 도 함께 true 로
@@ -70,14 +72,6 @@ const FR = (() => {
   const goHome = () => location.replace('index.html');
 
   // ---------- 화면 조각 ----------
-  // el('button', { class:'btn', onclick }, '글자', 다른 조각 …) — 글자는 늘 글자로만 들어가 안전함 (innerHTML 을 쓰지 않는다)
-  function el(tag, attrs, ...kids) {
-    const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) n.addEventListener(k.slice(2), v); else if (k === 'value') n.value = v; else n.setAttribute(k, v === true ? '' : v); }
-    n.append(...kids.flat().filter(x => x != null && x !== false));
-    return n;
-  }
-  const field = (label, input) => el('label', { class: 'field' }, el('span', null, label), input);
   const phoneText = p => { p = String(p || ''); const m = p.match(/^(02|\d{3})(\d{3,4})(\d{4})$/); return m ? m.slice(1).join('-') : p; };
 
   // 입력 묶음: 보내는 동안 단추를 막고, 안 되면 오류를 그 자리에 보임
@@ -93,25 +87,27 @@ const FR = (() => {
     const acts = f.querySelector('.acts'); if (acts) acts.before(err);
     return f;
   }
-  function dialog(...kids) { const d = el('dialog', null, ...kids); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); return d; }
+  // 확인 창: confirm('○○ 멤버를 뺄까요?', '빼기', 할 일, { warn: true, text: '덧붙일 말' })
+  function confirm(title, label, fn, { warn, text } = {}) { const d = dialog(form(null, [el('h2', null, title), text && el('p', { class: 'ask' }, text), acts(() => d.close(), label, { warn })], async () => { await fn(); d.close(); })); return d; }
 
-  // 잠깐 떴다 사라지는 알림
-  function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
-
-  function top(user) {
-    document.querySelectorAll('.site-frame,.site-name,.top').forEach(n => n.remove());
-    const parts = [];
-    if (LABEL) { document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
-    parts.push(el('header', { class: 'top' }, el('div', { class: 'top-in' }, el('a', { class: 'top-name', href: 'index.html' }, '산림생태복원'),
-      user && el('span', { class: 'top-user' }, user.name),
-      user && el('button', { class: 'btn', type: 'button', onclick: async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); } }, '로그아웃'))));
-    document.body.prepend(...parts);
+  // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
+  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') : true));
+  function shell(user) {
+    document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
+    if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
+    const here = location.pathname.split('/').pop() || 'index.html', items = menuOf(user), out = async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); };
+    document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html' }, art.logo(), '산림생태복원'),
+      items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), m.name))),
+      here !== 'index.html' && el('a', { class: 'btn home', href: 'index.html', 'aria-label': '첫 화면' }, icon('home'), el('span', null, '첫 화면')),
+      user && el('div', { class: 'who' }, el('span', null, user.name), FR_UI.iconBtn('out', '로그아웃', out)),
+      el('div', { class: 'art' }, art.side())));
   }
 
-  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만)
+  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음
   async function start(draw, opt = {}) {
     const main = document.getElementById('main');
-    top(null);
+    if (opt.test && MAIN) return goHome();
+    shell(null);
     if (!LOGIN) return show(main, null);
     const guest = () => (opt.guest ? opt.guest(main) : goHome());
     const l = store.get('login'); if (!l || !l.token) return guest();
@@ -119,13 +115,13 @@ const FR = (() => {
     try { user = (await send({ action: 'me', token: l.token })).user; }
     catch (e) {
       if (e.code === 'login' || e.code === 'no_admin') { store.del('login'); return guest(); }
-      main.replaceChildren(el('p', { class: 'error', role: 'alert' }, message(e))); return;
+      main.replaceChildren(error(message(e))); return;
     }
     if (opt.admin && user.role !== 'admin') return goHome();
-    top(user); return show(main, user);
+    shell(user); return show(main, user);
 
-    async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(el('p', { class: 'error', role: 'alert' }, message(e))); } }
+    async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ MENU, SITE, store, send, call, keepLogin, el, field, form, dialog, message, toast, phoneText, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, message, phoneText, start });
 })();
