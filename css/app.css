@@ -62,7 +62,7 @@ dialog::backdrop{background:var(--shade)}
 .acts .left{margin-right:auto}
 
 /* 잠깐 뜨는 알림 */
-.toast{position:fixed;left:50%;bottom:var(--sp-6);transform:translateX(-50%);max-width:calc(100vw - 2*var(--sp-4));padding:var(--sp-2) var(--sp-4);border-radius:var(--r-s);background:var(--ink);color:var(--white);font-size:var(--fs-s);z-index:5}
+.toast{position:fixed;left:50%;bottom:var(--sp-6);transform:translateX(-50%);max-width:calc(100vw - 2*var(--sp-4));padding:var(--sp-2) var(--sp-4);border-radius:var(--r-s);background:var(--ink);color:var(--white);font-size:var(--fs-s);z-index:5;pointer-events:none}
 
 /* 위쪽 단추 줄 */
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)}
@@ -136,6 +136,38 @@ dialog.big{width:min(640px,calc(100vw - 2*var(--sp-4)))}
 .scroll{overflow-x:auto;margin-top:var(--sp-3)}
 .sum{width:100%;border-collapse:collapse;font-size:var(--fs-s)} .sum th,.sum td{padding:var(--sp-2) var(--sp-1);border-bottom:1px solid var(--line);text-align:center;white-space:nowrap} .sum th:first-child{text-align:left}
 .log{margin-top:var(--sp-3)} .log li{display:flex;flex-direction:column;align-items:flex-start;padding:var(--sp-2) 0;border-bottom:1px solid var(--line)} .log .tag{margin:var(--sp-1) 0 0}
+
+/* 멤버 표: 넓으면 한 줄 · 중간은 두 줄 · 휴대폰은 한 사람이 한 상자 */
+.btn.icon{display:inline-flex;align-items:center;justify-content:center;width:var(--tap);padding:0;color:var(--red)}
+.btn.icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.mt{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line)}
+.mt th{padding:var(--sp-2);background:var(--green-soft);font-size:var(--fs-s);text-align:left;white-space:nowrap}
+.mt td{padding:var(--sp-2);border-top:1px solid var(--line)}
+.mt input:not([type=checkbox]),.mt select,.name select{width:100%;min-width:0;height:var(--tap);padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-s);background:var(--white);color:var(--ink);font-family:inherit;font-size:var(--fs-m)}
+.mt .nm{font-weight:700}
+.mt .no:not(:focus){color:var(--muted)}
+.mt .days,.base .days,.field .days{margin:0}
+.days label{min-width:0}
+.field .days span{margin:0;font-size:var(--fs-m);color:var(--ink)} .field .days input:checked+span{color:var(--white)}
+.mt .c0{width:11%} .mt .c5{width:23%} .mt .c7{width:150px} .mt .c8{width:1%}
+@media (max-width:1279px){
+  .mt,.mt tbody{display:block} .mt thead{display:none}
+  .mt tr{display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) auto;gap:var(--sp-2);align-items:end;padding:var(--sp-3)} .mt tr+tr{border-top:1px solid var(--line)}
+  .mt td{width:auto!important;padding:0;border:0;min-width:0} .mt .none{display:block}
+  .mt td[data-h]::before{content:attr(data-h);display:block;margin-bottom:2px;font-size:var(--fs-xs);color:var(--muted)}
+  .mt .c5{grid-area:2/1/auto/span 3} .mt .c8{grid-area:1/6}
+}
+@media (max-width:700px){
+  .mt tr{grid-template-columns:repeat(2,minmax(0,1fr)) auto}
+  .mt .c0{grid-area:1/1/auto/span 2} .mt .c8{grid-area:1/3} .mt .c1,.mt .c3,.mt .c6{grid-column:1} .mt .c2,.mt .c4,.mt .c7{grid-column:2/span 2} .mt .c5{grid-area:4/1/auto/-1}
+  .mt input:not([type=checkbox]),.mt select,.name select{font-size:var(--fs-input)}
+}
+.name{align-items:center}
+.name input[type=time]{padding:0 var(--sp-2);text-align:center} .name input[type=time]::-webkit-calendar-picker-indicator{display:none}   /* 좁은 창에서 시각이 잘리지 않게 */
+.name.team{flex-wrap:wrap;padding-bottom:var(--sp-3);border-bottom:1px solid var(--line)}
+.name.team>input{flex:1 1 120px}
+.base{display:grid;grid-template-columns:1fr 1fr 1.6fr;gap:var(--sp-2);width:100%}
+@media (max-width:700px){.base{grid-template-columns:1fr 1fr} .base .days{grid-column:1/-1}}
 
 /* 테스트 사이트 · 내 컴퓨터 표시: 화면 위에 얹기만 해서 자리를 차지하지 않고 누르는 것도 막지 않음 (배포 사이트에는 없음) */
 .site-frame{position:fixed;inset:0;z-index:9;border:var(--frame) solid var(--test);pointer-events:none}

@@ -19,11 +19,11 @@ CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id);
 -- 틀린 로그인 횟수
 CREATE TABLE IF NOT EXISTS attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until TEXT NOT NULL);
 
--- 팀(kind = team) · 근무 구분(kind = pos) 목록
-CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '');
+-- 팀(kind = team) · 근무 구분(pos) · 근무유형(type · 이름 = 출근~퇴근) 목록. base = 팀의 기본 값(JSON)
+CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, ord INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '', deleted TEXT NOT NULL DEFAULT '', base TEXT NOT NULL DEFAULT '');
 
--- 멤버의 근무 기본: 팀 · 구분(비면 근무표에 넣지 않음) · 출퇴근 시각 · 근무 요일(0=일 … 6=토) · 공휴일 근무 · 유효기간
-CREATE TABLE IF NOT EXISTS member_info (member_id TEXT PRIMARY KEY, team_id TEXT NOT NULL DEFAULT '', pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, until TEXT NOT NULL DEFAULT '');
+-- 멤버의 근무 기본: 팀 · 구분(비면 근무표에 넣지 않음) · 출퇴근 시각 · 근무 요일(0=일 … 6=토) · 공휴일 근무 · 유효기간 · 직책(비면 팀원)
+CREATE TABLE IF NOT EXISTS member_info (member_id TEXT PRIMARY KEY, team_id TEXT NOT NULL DEFAULT '', pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, until TEXT NOT NULL DEFAULT '', job TEXT NOT NULL DEFAULT '');
 
 -- 근무표를 만든 달 · 확정한 일시
 CREATE TABLE IF NOT EXISTS work_months (ym TEXT PRIMARY KEY, made TEXT NOT NULL, fixed TEXT NOT NULL DEFAULT '', fixed_by TEXT NOT NULL DEFAULT '');
