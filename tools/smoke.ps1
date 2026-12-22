@@ -90,7 +90,7 @@ const $S = q => { const shown = e => e.getClientRects().length > 0 && getCompute
 (() => { const m = document.getElementById('main'), d = document.documentElement, W = innerWidth, b = m && m.querySelector(':scope > .error'), rel = e => e.tagName.toLowerCase() + (e.className && e.className.baseVal === undefined ? '.' + e.className.trim().replace(/\s+/g, '.') : '');
   const cut = m ? [...m.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e); return /clip|hidden/.test(s.overflowX) && s.textOverflow !== 'ellipsis' && !(e instanceof SVGElement) && e.clientWidth && e.scrollWidth > e.clientWidth + 1; }).map(rel) : [];
   const wide = d.scrollWidth > d.clientWidth + 1 ? [...document.querySelectorAll('body *')].filter(e => e instanceof HTMLElement && e.getBoundingClientRect().right > d.clientWidth + 1).map(rel) : [];
-  return JSON.stringify({ rs: document.readyState, page: location.pathname.split('/').pop(), site: typeof FR === 'undefined' ? '' : FR.SITE, n: m ? m.childElementCount : 0, len: m ? m.innerText.trim().length : 0, res: performance.getEntriesByType('resource').length,
+  return JSON.stringify({ rs: document.readyState, page: location.pathname.split('/').pop(), site: typeof FR === 'undefined' ? '' : FR.SITE, n: m && !m.querySelector(':scope > .skel') ? m.childElementCount : 0, len: m ? m.innerText.trim().length : 0, res: performance.getEntriesByType('resource').length,
     err: b ? b.textContent : '', w: d.clientWidth, sw: d.scrollWidth, wide: wide.slice(0, 3).join(' '), cut: [...new Set(cut)].slice(0, 3).join(' ') }); })()
 '@
   function Set-Width([int]$w) { Invoke-Cdp 'Emulation.setDeviceMetricsOverride' @{ width = $w; height = $(if ($w -lt 700) { 812 } else { 900 }); deviceScaleFactor = 1; mobile = ($w -lt 700) } | Out-Null }
@@ -103,7 +103,7 @@ const $S = q => { const shown = e => e.getClientRects().length > 0 && getCompute
     while ([DateTime]::UtcNow -lt $end -and $same -lt 3) {
       Wait-Ms 200; $s = Get-State; if (-not $s) { $same = 0; continue }; $st = $s
       if ($st.rs -ne 'complete') { $same = 0; continue }
-      if (-not $st.n -and $st.site -and ++$blank -lt 40) { $same = 0; continue }   # 아직 그리는 중 (8초가 넘으면 빈 화면)
+      if (-not $st.n -and $st.site -and ++$blank -lt 40) { $same = 0; continue }   # 아직 그리는 중이거나 회색 자리 표시만 있음 (8초가 넘으면 빈 화면)
       $key = "$($st.page)|$($st.n)|$($st.len)|$($st.res)"; if ($key -eq $last) { $same++ } else { $same = 0; $last = $key }
     }
     return $st

@@ -3,7 +3,7 @@
   const { el, field, btn, acts } = FR, DOW = '일월화수목금토', PHONE = matchMedia('(max-width:700px)');
   const FULL = ['연차', '대체 휴무', '병가', '경조 휴가'];   // 하루를 쉬는 휴가 (휴무 줄에 보임) · 반차 · 출장 · 기타는 근무 줄에
   const HALF = { '오전 반차': 0.5, '오후 반차': 0.5, '반반차': 0.25 };
-  let main, admin, D, day, cells, info, seq = 0;
+  let main, admin, D, day, cells, info, seq = 0, drawn = '';   // drawn = 지금 그려져 있는 달
 
   // ---------- 날짜 (글자 YYYY-MM-DD 로만 다룸) ----------
   const utc = d => new Date(d + 'T00:00:00Z'), str = t => t.toISOString().slice(0, 10), dow = d => utc(d).getUTCDay();
@@ -52,20 +52,20 @@
     const lv = el('select', null, el('option', { value: '' }, '없음'), D.leaves.map(x => el('option', { value: x }, x))); lv.value = e.leave;
     const tin = el('input', { type: 'time', required: true, value: e.t_in }), tout = el('input', { type: 'time', required: true, value: e.t_out });
     const back = !c.auto && c.base && btn('등록된 대로', () => safe(async () => { await change('workAuto', { day: d, member_id: m.id, updated: e.updated }); w.close(); }));   // 고친 날만
-    const f = FR.form(null, [el('h2', null, `${m.name} · ${dayText(d)}`), field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), acts(() => w.close(), '저장', { left: back })],
+    const f = FR.form(null, [field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), acts('저장', { left: back })],
       async () => { await change('workSet', { items: [{ ...e, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }] }); w.close(); });
-    const w = FR.dialog(f);
+    const w = FR.dialog(`${m.name} · ${dayText(d)}`, f);
   }
   function editDay(d) {
     const x = info.get(d) || { label: '', hol: 0 }, label = el('input', { maxlength: 20, autocomplete: 'off', value: x.label }), hol = el('input', { type: 'checkbox', checked: !!x.hol });
-    const w = FR.dialog(FR.form(null, [el('h2', null, dayText(d)), field('날 이름', label), el('label', { class: 'check' }, hol, '공휴일'), acts(() => w.close(), '저장')],
+    const w = FR.dialog(dayText(d), FR.form(null, [field('날 이름', label), el('label', { class: 'check' }, hol, '공휴일'), acts('저장')],
       async () => { await change('workDay', { day: d, label: label.value, hol: hol.checked }); w.close(); }));
   }
 
   // ---------- 그리기 ----------
   const chip = (d, m) => {
     const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted;
-    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : ''), type: 'button', disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: isOff(e) ? null : `${m.name} ${e.t_in}~${e.t_out}`, onclick: () => editCell(d, m) }, m.name, (e.leave || tm) && el('small', null, [e.leave, tm].filter(Boolean).join(' ')));
+    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: isOff(e) ? null : `${m.name} ${e.t_in}~${e.t_out}`, onclick: () => editCell(d, m) }, m.name, (e.leave || tm) && el('small', null, [e.leave, tm].filter(Boolean).join(' ')));
     b.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', JSON.stringify([d, m.id])); ev.dataTransfer.effectAllowed = 'move'; });
     return b;
   };
@@ -87,7 +87,8 @@
       return td;
     };
     const date = d => (out(d) ? el('td', { class: 'none' }) : el('th', { scope: 'col', class: dayCls(d).trim() }, el('button', { type: 'button', 'aria-label': `${dayText(d)} 날 이름`, 'aria-current': d === D.today ? 'date' : null, onclick: () => editDay(d) }, num(d), info.get(d) && info.get(d).label && el('small', null, info.get(d).label))));
-    return el('div', { class: 'tb' }, el('table', { class: 'week' }, el('thead', null, el('tr', null, el('th', { scope: 'col' }, '구분'), weeks[0].map(d => el('th', { scope: 'col', class: dow(d) === 0 ? 'sun' : dow(d) === 6 ? 'sat' : '' }, DOW[dow(d)])))),
+    const roll = ev => { const t = ev.currentTarget, r = t.getBoundingClientRect(), y = ev.clientY; if (y < r.top + 60) t.scrollTop -= 14; else if (y > r.bottom - 40) t.scrollTop += 14; };   // 끄는 동안 표의 위 · 아래 가장자리에 대면 표가 넘어감
+    return el('div', { class: 'tb fix', ondragover: roll }, el('table', { class: 'week' }, el('thead', null, el('tr', null, el('th', { scope: 'col' }, '구분'), weeks[0].map(d => el('th', { scope: 'col', class: dow(d) === 0 ? 'sun' : dow(d) === 6 ? 'sat' : '' }, DOW[dow(d)])))),
       weeks.map(w => el('tbody', null, el('tr', { class: 'dates' }, el('th'), w.map(date)), rows.map(p => el('tr', { class: p.id ? '' : 'rest' }, el('th', { scope: 'row' }, p.name), w.map(d => slot(d, p))))))));
   }
   function month() {
@@ -104,7 +105,8 @@
   }
   const safe = async fn => { try { await fn(); } catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); } };
 
-  function draw() {
+  function draw() { const ym = ymOf(day), top = ym !== drawn; drawn = ym; FR.redraw(main, paint, { top }); }   // 다른 달이면 맨 위로
+  function paint() {
     const ym = ymOf(day), any = D.entries.length > 0 || D.members.some(m => !m.deleted);
     main.replaceChildren(
       el('div', { class: 'bar work' }, FR.iconBtn('left', '지난달', () => move(-1)), el('h1', null, ymText(ym)), FR.iconBtn('right', '다음 달', () => move(1)), btn('오늘', () => move(0)),
@@ -122,11 +124,12 @@
         if (!isOff(e)) c.work += 1 - (HALF[l] || 0); else if (!e.leave || l === '대체 휴무') c.rest++; }
       return [m.name, ...[c.work, c.rest, c.leave, c.sick, c.trip, c.etc].map(n)];
     });
-    const w = FR.dialog(el('h2', null, `${ymText(ym)} 집계`), el('div', { class: 'scroll' }, FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum')), acts(() => w.close())); w.classList.add('big');
+    const how = FR.help('월 집계', el('dl', null, [['근무', '일한 날. 반차는 0.5일, 반반차는 0.75일로 셈. 출장 · 기타인 날도 들어감'], ['휴무', '쉬는 날 + 대체 휴무'], ['연차', '연차 1일 · 반차 0.5일 · 반반차 0.25일'], ['병가 · 출장', '그런 날의 수'], ['기타', '경조 휴가 + 기타']].map(([a, b]) => [el('dt', null, a), el('dd', null, b)])), el('p', { class: 'sub' }, '아직 오지 않은 날도 그달 끝까지 셈'));
+    FR.dialog(`${ymText(ym)} 집계`, el('div', { class: 'scroll' }, FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum')), { big: true, help: how });
   }
   async function logs() {
     const ym = ymOf(day), { log } = await FR.call('workLog', { ym }), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');
-    const w = FR.dialog(el('h2', null, `${ymText(ym)} 수정 기록`), log.length ? FR.list(log.map(x => [el('span', { class: 'sub' }, [at(x.at), x.who].filter(Boolean).join(' · ')), el('span', null, x.what), x.reason && FR.tag(x.reason, '')]), 'log') : FR.empty('기록 없음'), acts(() => w.close())); w.classList.add('big'); w.scrollTop = 0;   // 최근 것부터 보이게
+    FR.dialog(`${ymText(ym)} 수정 기록`, log.length ? FR.list(log.map(x => [el('span', { class: 'sub' }, [at(x.at), x.who].filter(Boolean).join(' · ')), el('span', null, x.what), x.reason && FR.tag(x.reason, '')]), 'log') : FR.empty('기록 없음'), { big: true });
   }
 
   FR.start((box, user) => {

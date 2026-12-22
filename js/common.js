@@ -1,6 +1,6 @@
 // 모든 화면이 맨 먼저 읽는 공통 — 어느 사이트인지 · 브라우저 저장소 · 서버 요청 · 로그인 · 왼쪽 메뉴. 화면 조각은 js/ui.js
 const FR = (() => {
-  const { el, icon, art, error, dialog, acts } = FR_UI;
+  const { el, icon, art, error, dialog, acts, redraw } = FR_UI;
 
   // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS) ----------
   const MENU = [
@@ -74,21 +74,24 @@ const FR = (() => {
   const goHome = () => location.replace('index.html');
 
   // ---------- 화면 조각 ----------
-  // 입력 묶음: 보내는 동안 단추를 막고, 안 되면 오류를 그 자리에 보임
-  function form(attrs, kids, submit) {
+  // 입력 묶음: 보내는 동안 단추를 막고, 안 되면 오류를 그 자리에 보임. 주 단추가 「저장」 이면 처음 값과 다를 때만 노란 점 (칸이 아닌 것도 견주려면 { state: () => 지금 값 })
+  function form(attrs, kids, submit, { state } = {}) {
     const err = el('p', { class: 'error', role: 'alert', hidden: true });
     const f = el('form', attrs, kids, err);
     const run = async fn => {
-      const b = [...f.querySelectorAll('button')].filter(x => !x.disabled); err.hidden = true; b.forEach(x => { x.disabled = true; });
-      try { await fn(); } catch (e) { if (!e.code) console.error(e); err.textContent = message(e); err.hidden = false; } finally { b.forEach(x => { x.disabled = false; }); }
+      const w = f.closest('dialog'), at = document.activeElement, b = [...f.querySelectorAll('button'), ...(w ? w.querySelectorAll('.dhead .x') : [])].filter(x => !x.disabled); err.hidden = true; b.forEach(x => { x.disabled = true; });
+      try { await fn(); } catch (e) { if (!e.code) console.error(e); err.textContent = message(e); err.hidden = false; } finally { b.forEach(x => { x.disabled = false; }); if (at && at.isConnected && document.activeElement === document.body) at.focus({ preventScroll: true }); }
     };
-    f.addEventListener('submit', e => { e.preventDefault(); run(submit); });
+    f.addEventListener('submit', e => { e.preventDefault(); run(async () => { await submit(); if (dot) { first = now(); look(); } }); });
+    const dot = f.querySelector('.acts .dot'), now = state || (() => JSON.stringify([...f.querySelectorAll('input,select,textarea,.people')].filter(n => !n.closest('[hidden],.pop')).map(n => (n.now ? n.now() : /^(checkbox|radio)$/.test(n.type) ? n.checked : n.value))));
+    let first = dot && now(); const look = () => { dot.hidden = now() === first; };
+    if (dot) { for (const t of ['input', 'change', 'pick', 'focusout', 'keyup']) f.addEventListener(t, look); new MutationObserver(look).observe(f, { childList: true, subtree: true }); }   // 줄을 더하고 빼고 옮긴 것도
     f.run = run;
     const acts = f.querySelector('.acts'); if (acts) acts.before(err);
     return f;
   }
   // 확인 창: confirm('○○ 멤버를 뺄까요?', '빼기', 할 일, { warn: true, text: '덧붙일 말' })
-  function confirm(title, label, fn, { warn, text } = {}) { const d = dialog(form(null, [el('h2', null, title), text && el('p', { class: 'ask' }, text), acts(() => d.close(), label, { warn })], async () => { await fn(); d.close(); })); return d; }
+  function confirm(title, label, fn, { warn, text } = {}) { const d = dialog(title, form(null, [text && el('p', { class: 'ask' }, text), acts(label, { warn })], async () => { await fn(); d.close(); })); return d; }
 
   // 이름 목록 고치는 창 (더하기 · 이름 · 끌어서 순서 · 빼기): listEdit('구분', [{ id, name }], (새 목록, 뺀 id 들) => 저장, 줄 만드는 법)
   function listEdit(title, items, save, { make, sort = true } = {}) {
@@ -99,7 +102,16 @@ const FR = (() => {
       rows.set(r, () => ({ id: x ? x.id : '', name: m.read() })); list.append(r); return m.first;
     };
     items.forEach(add); if (sort) FR_UI.sortable(list);
-    const d = dialog(form(null, [el('h2', null, title), list, FR_UI.btn([icon('plus'), title], () => add(null).focus(), 'wide'), acts(() => d.close(), '저장')], async () => { await save([...list.children].map(r => rows.get(r)()), del); d.close(); }));
+    const read = () => [...list.children].map(r => rows.get(r)());
+    const d = dialog(title, form(null, [list, FR_UI.btn([icon('plus'), title], () => add(null).focus(), 'wide'), acts('저장')], async () => { await save(read(), del); d.close(); }, { state: () => JSON.stringify(read()) }));
+  }
+
+  // 삭제된 것을 보고 되살리는 창: trashList('삭제된 할 일', [{ id, name, deleted, deleted_by }], async 한 줄 => 되살림). 안 되면 까닭을 창 안에 보이고 줄은 그대로
+  function trashList(title, items, restore) {
+    let L = items; const box = el('div'), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
+    const back = async x => { const i = L.indexOf(x); await f.run(async () => { await restore(x); L = L.filter(y => y !== x); draw(); FR_UI.toast('되살렸습니다.'); }); if (L.includes(x)) return; const b = box.querySelectorAll('.btn'); (b[Math.min(i, b.length - 1)] || d.querySelector('.dhead .x')).focus({ preventScroll: true }); };
+    const draw = () => redraw(box, () => box.replaceChildren(L.length ? FR_UI.list(L.map(x => [el('span', { class: 'what' }, x.name, el('small', { class: 'sub' }, `${at(x.deleted)} ${x.deleted_by} 뺌`)), FR_UI.btn('되살리기', () => back(x))])) : FR_UI.empty(`${title} 없음`)));
+    draw(); const f = form(null, [box], () => {}); f.prepend(f.querySelector('.error')); const d = dialog(title, f, { big: true }); return d;
   }
 
   // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
@@ -128,6 +140,7 @@ const FR = (() => {
     if (!LOGIN || opt.open) return show(main, null);
     const guest = () => (opt.guest ? opt.guest(main) : goHome());
     const l = store.get('login'); if (!l || !l.token) return guest();
+    if (!main.childElementCount) main.replaceChildren(FR_UI.wait());   // 회색 자리 표시: 화면이 그려지거나 오류가 보이면 사라짐
     let user;
     try { user = (await send({ action: 'me', token: l.token })).user; }
     catch (e) {
@@ -140,5 +153,5 @@ const FR = (() => {
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, message, start });
 })();

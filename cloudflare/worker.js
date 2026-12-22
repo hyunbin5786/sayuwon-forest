@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 첫 관리자 등록 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 8 };
+const INFO = { app: 'sayuwon-forest', api: 9 };
 // 로그인: 이름 + 연락처. 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -235,6 +235,21 @@ async function memberDel(env, req, ctx) {
   if (!r.meta.changes) throw new Fail('no_member');
   return {};
 }
+// 뺀 멤버 보기 · 되살리기. 같은 이름이 이미 있으면 되살리지 않음. 권한과 연락처는 빼기 전 그대로
+//   빠져 있던 동안(뺀 날 ~ 어제)은 work_rules 에 t_in 이 빈 줄로 적어 근무표에 나오지 않게 하고, 오늘부터 등록된 값으로 다시 채워짐 (표는 바꾸지 않음)
+const memberTrash = async env => ({ trash: await all(env, `SELECT id, name, deleted, deleted_by FROM members WHERE deleted <> '' ORDER BY deleted DESC LIMIT 200`) });
+async function memberRestore(env, req, ctx) {
+  const id = text(req.id), m = await env.DB.prepare(`SELECT name, deleted FROM members WHERE id = ? AND deleted <> ''`).bind(id).first(); if (!m) throw new Fail('changed');
+  const same = () => env.DB.prepare(`SELECT 1 AS x FROM members WHERE name = ? AND deleted = ''`).bind(m.name).first(); if (await same()) throw new Fail('same_name');
+  const from = korDay(m.deleted), to = today(), mark = `${now()}~${random(3)}`, done = `EXISTS (SELECT 1 FROM members WHERE id = ?1 AND deleted = '' AND updated = ?4)`;
+  const [, w] = await env.DB.batch([keepRules(env),
+    env.DB.prepare(`UPDATE members SET deleted = '', deleted_by = '', updated = ?1, updated_by = ?2 WHERE id = ?3 AND deleted = ?4 AND NOT EXISTS (SELECT 1 FROM members x WHERE x.name = members.name AND x.deleted = '')`).bind(mark, ctx.me.name, id, m.deleted),
+    env.DB.prepare(`INSERT INTO work_rules (id, day) SELECT ?1, ?2 WHERE ?2 < ?3 AND ${done} ON CONFLICT (id, day) DO NOTHING`).bind(id, from, to, mark),
+    env.DB.prepare(`UPDATE work_rules SET t_in = '', t_out = '', days = '', hol_work = 0 WHERE id = ?1 AND day >= ?2 AND day < ?3 AND ${done}`).bind(id, from, to, mark),
+    keepRules(env)]);
+  if (!w.meta.changes) throw new Fail((await same()) ? 'same_name' : 'changed');
+  return {};
+}
 // 팀 · 구분 · 근무 시간 목록 저장: items = 순서대로 [{id, name, base}] (id 가 없으면 새것) · del = 뺄 id 들. 다른 사람이 그 사이 더한 것은 그대로 남음
 //   base = 팀의 기본 값 {pos_id, type, days} (멤버를 추가할 때 빈칸을 채움). 쓰는 멤버가 있는 팀은 빼지 않음. 근무 시간의 시각을 고치면 그 시간을 쓰던 멤버도 함께 바뀜
 async function listSave(env, req) {
@@ -263,7 +278,7 @@ async function listSave(env, req) {
 
 // ---------- 근무일정표 ----------
 // 근무표는 미리 만들어 두지 않는다. 볼 때마다 「멤버에 등록된 값(work_rules) + 사람이 고친 날(work_entries)」로 셈한다 — 여는 것만으로는 아무것도 저장하지 않음
-//   work_rules   한 줄 = 그 날(day)부터 쓰는 값. id = 멤버 (출퇴근 · 요일 · 공휴일 근무) 또는 'pos' (저절로 들어갈 구분 = 목록의 맨 위). 값을 바꾸면 오늘 날짜로 한 줄이 늘어, 지난 날은 그때의 값으로 남는다
+//   work_rules   한 줄 = 그 날(day)부터 쓰는 값. id = 멤버 (출퇴근 · 요일 · 공휴일 근무) 또는 'pos' (저절로 들어갈 구분 = 목록의 맨 위). 값을 바꾸면 오늘 날짜로 한 줄이 늘어, 지난 날은 그때의 값으로 남는다. t_in 이 비면 그 날부터 멤버가 아니던 동안 (memberRestore 가 적음)
 //   work_entries 한 줄 = 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 (구분은 그대로 남아 휴가를 없애면 다시 근무) · auto = 1 이면 이 줄을 쓰지 않고 등록된 대로
 const LEAVES = ['연차', '오전 반차', '오후 반차', '반반차', '대체 휴무', '병가', '경조 휴가', '출장', '기타'];
 const HOLIDAYS = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절' };   // 날짜가 해마다 같은 것만 · 나머지는 화면에서 날짜를 눌러 적음
@@ -303,7 +318,8 @@ async function board(env, from, to) {
   for (const m of M) {
     const L = rules.get(m.id) || [{ day: korDay(m.added) || today(), t_in: m.t_in || '08:00', t_out: m.t_out || '18:00', days: m.days, hol_work: m.hol_work }], end = korDay(m.deleted);
     for (const d of days) {
-      const r = !end || d < end ? at(L, d) : null, h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '';
+      const r = !end || d < end ? at(L, d) : null; if (r && !r.t_in) continue;   // 뺐다가 되살린 멤버가 빠져 있던 동안
+      const h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '';
       if (h) entries.push({ ...h, auto: 0, base });
       else if (r) entries.push({ day: d, member_id: m.id, pos_id: r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base });
     }
@@ -511,7 +527,7 @@ const MEMBER = {
   todoGet: async (env, req, ctx) => { if (!ctx.me.id) throw new Fail('login'); return todoGet(env, req, ctx); }, todoTrash, ...TODO,
   logout: async (env, req, ctx) => { await env.DB.prepare(`UPDATE sessions SET ended = ? WHERE hash = ?`).bind(now(), ctx.me.hash).run(); return {}; },
 };
-const ADMIN = { memberList, memberSave, memberSet, memberDel, listSave, export: exportRows };
+const ADMIN = { memberList, memberSave, memberSet, memberDel, memberTrash, memberRestore, listSave, export: exportRows };
 
 export async function api(req, env, { role, ip = '' }) {
   try {

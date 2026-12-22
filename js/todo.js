@@ -84,13 +84,14 @@
   // ---------- 목록 ----------
   const VIEWS = () => [['today', '오늘까지', t => t.mine && t.day && t.day <= D.today], ['all', '전체', t => t.mine], ...D.lists.map(g => [g.id, g.name, t => t.mine && t.list === g.id]), ...(D.lists.length ? [['none', '구분 없음', t => t.mine && !t.list]] : []), ['sent', '맡긴 일', t => !t.mine], ['done', '오늘 완료', null]];
   const order = L => L.map((t, i) => [t, i]).sort(([a, i], [b, j]) => (a.day || '9999').localeCompare(b.day || '9999') || a.ord - b.ord || i - j).map(x => x[0]);   // 마감이 이른 것부터 · 같은 날은 끈 순서(끌지 않은 것 = 0 이 위) · 늦게 넣은 것이 위
-  const show = v => { view = v; FR.store.set('todoView', v); add.day(); sync(); };
-  function sync() {
+  const show = v => { view = v; FR.store.set('todoView', v); add.day(); sync(true); };
+  const sync = top => FR.redraw(main, paint, { top });   // 다른 목록으로 가면 맨 위로 · 아니면 스크롤 자리 그대로
+  function paint() {
     const V = VIEWS(), now = V.find(v => v[0] === view) || V[0]; view = now[0];
-    tabs.replaceChildren(...V.map(([k, name, test]) => el('button', { class: 'pick', type: 'button', 'aria-pressed': String(k === view), onclick: () => { temp = ''; show(k); } }, name, el('small', null, String(test ? D.todos.filter(test).length : D.done.length)))));
+    tabs.replaceChildren(...V.map(([k, name, test]) => el('button', { class: 'pick', type: 'button', 'data-key': `pick-${k}`, 'aria-pressed': String(k === view), onclick: () => { temp = ''; show(k); } }, name, el('small', null, String(test ? D.todos.filter(test).length : D.done.length)))));
     add.put();
     if (view === 'done') { list.replaceChildren(D.done.length ? FR.list(D.done.map(doneRow), 'dones') : FR.empty('오늘 완료한 일 없음')); return; }
-    const L = order(D.todos.filter(now[2])), at = document.activeElement, y = scrollY;
+    const L = order(D.todos.filter(now[2])), at = document.activeElement;
     for (const [id, r] of rows) if (!D.todos.some(t => t.id === id) && !(r.li.isConnected && r.li.contains(at) && r.dirty())) { r.li.remove(); rows.delete(id); }
     const nodes = L.map(t => { if (!rows.has(t.id)) rows.set(t.id, makeRow(t.id)); return rows.get(t.id).li; });
     let ul = list.querySelector('.todos');
@@ -101,7 +102,6 @@
     [...ul.children].forEach(n => { if (!nodes.includes(n) && !(n.contains(at) && rows.get(n.dataset.id)?.dirty())) n.remove(); });
     if ([...ul.children].filter(n => nodes.includes(n)).some((n, i) => n !== nodes[i]) || nodes.some(n => n.parentNode !== ul)) nodes.forEach((n, i) => { if (n !== keep) ul.insertBefore(n, i < k ? keep : null); });
     for (const t of L) rows.get(t.id).put(t);
-    if (scrollY !== y) scrollTo(0, y);
   }
   const dayOf = li => (D.todos.find(t => t.id === li.dataset.id) || {}).day;
   // 끌어 놓은 뒤: 그 날의 모든 할 일 가운데 지금 보이는 것들의 자리만 새 순서로 바꿔 보냄
@@ -131,15 +131,13 @@
     const from = FR.date('시작', t.due || D.today), kind = select('반복', [['', '없음'], ['d', '매일'], ['w', '매주'], ['m', '매달']], r[0] || '', () => fit());
     const a = field('요일', days), b = field('날짜', num), c = field('시작', from), fit = () => { a.hidden = kind.value !== 'w'; b.hidden = kind.value !== 'm'; c.hidden = !kind.value; };
     fit();
-    const d = FR.dialog(FR.form(null, [el('h2', null, '반복'), field('주기', kind), a, b, c, acts(() => d.close(), '저장')], async () => {
+    const d = FR.dialog('반복', FR.form(null, [field('주기', kind), a, b, c, acts('저장')], async () => {
       const k = kind.value, v = k === 'w' ? 'w' + days.read() : k === 'm' ? 'm' + num.value : k; if (v === 'w') throw Object.assign(new Error('need_dow'), { code: 'need_dow' });
       await act('todoSet', { id: t.id, set: { repeat: v, due: k ? from.read() : r ? t.day : t.due }, was: { repeat: t.repeat, due: t.due } }); d.close();
     }));
   }
   async function trashOpen() {
-    let T; try { T = (await FR.call('todoTrash')).trash; } catch (e) { FR.toast(FR.message(e)); return; }
-    const box = el('div', { class: 'scroll' }), draw = () => box.replaceChildren(T.length ? FR.list(T.map(x => [el('span', { class: 'what' }, x.name, el('small', { class: 'sub' }, `${date10(x.deleted)} ${clock(x.deleted)} ${x.deleted_by} 뺌`)), btn('되살리기', async () => { if (await run('todoRestore', { id: x.id })) { T = T.filter(y => y !== x); draw(); FR.toast('되살렸습니다.'); } })])) : FR.empty('삭제된 할 일 없음'));
-    draw(); const d = FR.dialog(el('h2', null, '삭제된 할 일'), box, acts(() => d.close())); d.classList.add('big');
+    try { const { trash } = await FR.call('todoTrash'); FR.trashList('삭제된 할 일', trash, x => act('todoRestore', { id: x.id })); } catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); }
   }
   const listsOpen = () => FR.listEdit('구분', D.lists, (items, del) => act('todoLists', { items, del }));
 
@@ -154,7 +152,7 @@
     main = box; view = FR.store.get('todoView') || 'today'; openId = temp = new URLSearchParams(location.search).get('open') || '';
     D = await FR.call('todoGet', { open: openId });
     tabs = el('div', { class: 'picks', role: 'group', 'aria-label': '목록' }); list = el('div', { class: 'todobox' }); add = addBar();
-    main.replaceChildren(FR.bar('나의 할일', btn('구분', listsOpen), btn('삭제된 할 일', trashOpen)), add, tabs, list);
+    main.replaceChildren(FR.bar('나의 할일', btn('삭제된 할 일', trashOpen), btn('구분', listsOpen)), add, tabs, list);
     add.day(); sync(); if (openId) openOne();
     const quiet = () => !document.hidden && !busy && !document.querySelector('dialog,.pop,.dragging');
     const again = () => { if (quiet()) act('todoGet').catch(() => {}); };

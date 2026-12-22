@@ -13,13 +13,13 @@
   const trash = (label, onclick) => { const b = FR.iconBtn('bin', label, onclick); b.title = '빼기'; return b; };
 
   // ---------- 표 ----------
-  async function load() { D = await FR.call('memberList'); draw(); }
+  async function load() { D = await FR.call('memberList'); FR.redraw(main, draw); }
   function draw() {
-    const search = el('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', value: find, oninput: () => { find = search.value; fill(); } });
+    const search = el('input', { type: 'search', placeholder: '이름 찾기', 'aria-label': '이름 찾기', value: find, oninput: () => { find = search.value; fill(); body.closest('.tb').scrollTop = 0; } });
     body = el('tbody'); count = el('span', { class: 'count' });
     main.replaceChildren(
-      FR.bar(['멤버 관리 ', count], search, btn('구분', () => names('pos')), btn('근무 시간', () => names('type')), btn('멤버 추가', addOpen, 'main')),
-      FR.table(HEAD, body, 'mt'));
+      FR.bar(['멤버 관리 ', count], search, btn('멤버 추가', addOpen, 'main'), btn('삭제된 멤버', trashOpen), btn('구분', () => names('pos')), btn('근무 시간', () => names('type'))),
+      FR.table(HEAD, body, 'mt fix'));
     fill();
   }
   function fill() {
@@ -51,12 +51,17 @@
   function addOpen() {
     const name = el('input', { required: true, maxlength: 30, autocomplete: 'off' }), job = select('직책', JOB, ''), phone = FR.phone('연락처', ''), role = select('권한', ROLE, 'member');
     const ty = select('근무 시간', typeOpts(), live(D.types)[0].name), days = FR.days('근무 요일', '12345'), hol = select('공휴일', HOL, '');
-    const d = FR.dialog(FR.form(null, [el('h2', null, '멤버 추가'), field('이름', name), el('div', { class: 'two' }, field('직책', job), field('권한', role)), field('연락처', phone), field('근무 시간', ty),
-      field('근무 요일', days), field('공휴일', hol), acts(() => d.close(), '추가')],
+    const d = FR.dialog('멤버 추가', FR.form(null, [field('이름', name), el('div', { class: 'two' }, field('직책', job), field('권한', role)), field('연락처', phone), field('근무 시간', ty),
+      field('근무 요일', days), field('공휴일', hol), acts('추가')],
     async () => {
       await FR.call('memberSave', { name: name.value, job: job.value, phone: phone.read(), role: role.value, ...typeSet(ty.value), days: days.read(), hol_work: !!hol.value });
       d.close(); await load();
     }));
+  }
+
+  // 뺀 멤버를 보고 되살림 (지난 근무표는 그대로 · 빠져 있던 동안은 비어 있고 오늘부터 다시 채워짐 — 서버의 memberRestore)
+  async function trashOpen() {
+    try { const { trash } = await FR.call('memberTrash'); FR.trashList('삭제된 멤버', trash, async x => { await FR.call('memberRestore', { id: x.id }); await load(); }); } catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); }
   }
 
   // ---------- 구분 · 근무 시간 목록 ----------
