@@ -11,6 +11,7 @@ backup*/
 data/
 .claude/*
 !.claude/launch.json
+!.claude/skills/
 .wrangler/
 node_modules/
 Thumbs.db
