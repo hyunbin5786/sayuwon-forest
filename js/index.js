@@ -1,4 +1,4 @@
-// 첫 화면: 로그인하지 않았으면 로그인 · 했으면 메뉴
+// 첫 화면: 로그인하지 않았으면 로그인 · 했으면 메뉴. todo.html 도 이 화면이고 그 위에 나의 할일 창이 열림 (js/todo.js)
 (() => {
   const { el, field } = FR;
   const nameInput = cur => el('input', { name: 'name', autocomplete: 'name', required: true, maxlength: 30, value: cur });

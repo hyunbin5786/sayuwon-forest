@@ -44,6 +44,15 @@
   --w-side-open:212px; --w-side-fold:68px; --logo:26px; --w-side:var(--w-side-open); --w-page:1400px; --w-box:380px; --w-big:640px;
   --h-who:60px;          /* 왼쪽 메뉴 맨 아래의 이름 · 로그아웃 줄 */
   --h-head:56px;         /* 휴대폰 머리줄 */
+  --h-top:0px; --h-top-on:50px;          /* 컴퓨터의 머리줄 (본문 위 · 로그인했을 때만) */
   --h-hero:210px; --h-list:200px;        /* 상자 안에 넣은 열 제목 고정 표의 높이 */
   --shadow-l:0 14px 40px rgba(30,45,35,.2);
+  /* 나의 할일 창: 크기와 노랑 · 빨강은 사유원 운영 시스템의 나의 할일에서 잰 값 (같은 모양으로 하기로 함 · 2026-12-23) */
+  --td-w:1680px; --td-gap:24px; --td-set-w:760px; --td-set-h:560px;
+  --td-fs-head:15px; --td-fs-h:13.5px; --td-fs:13px; --td-fs-2:12.5px; --td-fs-3:12px; --td-fs-4:11.5px; --td-fs-5:10px;
+  --td-now:#fffdf3; --td-now-l:#e2c46a;      /* 오늘 카드: 바탕 · 테두리 */
+  --td-late:#fdf1ef; --td-late-l:#e3b3aa;    /* 지난 카드 */
+  --td-soft:#f9fbf7;                         /* 끝낸 카드 · 카드 안 단추의 바탕 */
+  --td-bar:#c6cec4;                          /* 칸 안의 얇은 스크롤 막대 */
+  --top-btn:rgba(255,255,255,.12); --top-btn-on:rgba(255,255,255,.25); --top-line:rgba(255,255,255,.45);   /* 머리줄 단추 */
 }

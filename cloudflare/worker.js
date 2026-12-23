@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 15 };
+const INFO = { app: 'sayuwon-forest', api: 16 };
 // 로그인: 모두 이름 + 연락처(members) · 관리자는 멤버의 권한(role)으로. 이름 + 비밀번호인 관리자 계정(accounts)은 백업 도구와, 관리자인 멤버가 없을 때만 씀. 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -463,15 +463,15 @@ async function todoGet(env, req, ctx) {
   const [L, P, S, D, G, M] = (await env.DB.batch([q(`SELECT t.* ${T} ORDER BY t.made DESC, t.rowid DESC`), q(`SELECT todo_id, member_id, list_id, ord FROM todo_people WHERE deleted = '' AND todo_id ${IN} ORDER BY added, rowid`), q(`SELECT id, todo_id, name, done, done_by FROM todo_subs WHERE deleted = '' AND todo_id ${IN} ORDER BY made, rowid`),
     q(`SELECT id, todo_id, day, at, who FROM todo_done WHERE undone = '' AND todo_id ${IN} ORDER BY at DESC`), env.DB.prepare(`SELECT id, name FROM todo_lists WHERE member_id = ? AND deleted = '' ORDER BY ord, rowid`).bind(me), env.DB.prepare(`SELECT id, name, deleted FROM members ORDER BY name, id`)])).map(r => r.results);
   const group = (A, k) => { const m = new Map(); for (const x of A) { if (!m.has(x[k])) m.set(x[k], []); m.get(x[k]).push(x); } return id => m.get(id) || []; }, people = group(P, 'todo_id'), subs = group(S, 'todo_id'), dones = group(D, 'todo_id');
-  const todos = [], done = [];
+  const todos = [], ended = [], done = [];   // ended = 오늘 끝낸 (반복이 아닌) 할 일의 모든 칸 · 끝낸 기록(done)에는 구분과 내가 담당인지도 (2026-12-23)
   for (const t of L) {
     const pp = people(t.id), my = pp.find(p => p.member_id === me), dd = dones(t.id), end = !t.repeat && dd.find(d => d.day === '');
     const cur = t.repeat ? current(t.repeat, t.due, new Set(dd.map(d => d.day))) : { day: t.due, more: 0 }, key = t.repeat ? cur.day : 'x';
     const o = { id: t.id, name: t.name, memo: t.memo, due: t.due, repeat: t.repeat, day: cur.day, more: cur.more, made_by: t.made_by, people: pp.map(p => p.member_id), mine: !!my, list: my && G.some(g => g.id === my.list_id) ? my.list_id : '', ord: my ? my.ord : 0, subs: subs(t.id).map(s => ({ id: s.id, name: s.name, done: s.done === key, who: s.done === key ? s.done_by : '' })) };
-    if (!end) todos.push(o);
-    for (const d of dd) if (d.at >= t0 || (end && t.id === req.open)) done.push({ id: d.id, todo: t.id, name: t.name, day: d.day, at: d.at, who: d.who });
+    if (!end) todos.push(o); else ended.push({ ...o, end: end.id });
+    for (const d of dd) if (d.at >= t0 || (end && t.id === req.open)) done.push({ id: d.id, todo: t.id, name: t.name, day: d.day, at: d.at, who: d.who, list: o.list, mine: o.mine });
   }
-  return { today: today(), me, todos, done: done.sort((a, b) => (a.at < b.at ? 1 : -1)), lists: G, members: M.filter(m => !m.deleted || P.some(p => p.member_id === m.id) || L.some(t => t.made_by === m.id)) };
+  return { today: today(), me, todos, ended, done: done.sort((a, b) => (a.at < b.at ? 1 : -1)), lists: G, members: M.filter(m => !m.deleted || P.some(p => p.member_id === m.id) || L.some(t => t.made_by === m.id)) };
 }
 const liveMembers = async (env, ids) => { const L = [...new Set((Array.isArray(ids) ? ids : []).map(text))]; if (L.length > 90) throw new Fail('bad_request'); if (L.length && (await all(env, `SELECT id FROM members WHERE deleted = '' AND id IN (SELECT value FROM json_each(?))`, JSON.stringify(L))).length !== L.length) throw new Fail('no_member'); return L; };
 const joinTodo = (env, id, ids, at, list, me) => env.DB.prepare(`INSERT INTO todo_people (todo_id, member_id, list_id, added) SELECT ?1, value, CASE WHEN value = ?4 THEN ?5 ELSE '' END, ?3 FROM json_each(?2) WHERE true ON CONFLICT (todo_id, member_id) DO UPDATE SET deleted = '' WHERE deleted <> ''`).bind(id, JSON.stringify(ids), at, me || '', list || '');

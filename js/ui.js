@@ -21,8 +21,8 @@ const FR_UI = (() => {
     members: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.5 2.6-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
     log: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', leaf: 'M12 21v-9M12 15c-5 0-7-3-7-7 5 0 7 3 7 7zM12 12c0-5 3-8 8-8 0 5-3 8-8 8z', photo: 'M4 7h4l2-3h4l2 3h4v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     map: 'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13', box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
-    todo: 'M4 5h16v14H4zM8 12l3 3 5-6', repeat: 'M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5', down: 'M6 9l6 6 6-6', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
-    fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', enter: 'M19 5v8H6M10.5 8.5L6 13l4.5 4.5', go: 'M8 16l9-9M9.5 7H17v7.5', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+    todo: 'M4 5h16v14H4zM8 12l3 3 5-6', repeat: 'M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5', down: 'M6 9l6 6 6-6', shut: 'M6 15l6-6 6 6', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+    fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', enter: 'M19 5v8H6M10.5 8.5L6 13l4.5 4.5', turn: 'M17 2l4 4-4 4M3 11v-1a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v1a4 4 0 0 1-4 4H3', trash: 'M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5.5M14 11v5.5', go: 'M8 16l9-9M9.5 7H17v7.5', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
   };
   const icon = name => svg('svg', { class: 'ic', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] || ICONS.leaf }));
 
@@ -59,11 +59,11 @@ const FR_UI = (() => {
     const L = opts.map(([v, t]) => el('button', { type: 'button', onclick: () => { box.put(v); if (onchange) onchange(v); } }, t)), box = el('div', { class: 'seg', role: 'group', 'aria-label': label }, L);
     box.put = v => { cur = v; L.forEach((b, i) => b.setAttribute('aria-pressed', String(opts[i][0] === v))); }; box.read = box.now = () => cur; box.put(cur); return box;
   }
-  // 요일 고르기: days('근무 요일', '12345', 바뀌면) → .read() = '12345' (일요일 0)
+  // 요일 고르기: days('근무 요일', '12345', 바뀌면) → .read() = '12345' (일요일 0) · .put(값)
   function days(label, cur, onchange) {
     const W = [1, 2, 3, 4, 5, 6, 0], name = w => '일월화수목금토'[w], L = W.map(w => el('input', { type: 'checkbox', value: String(w), checked: cur.includes(w), 'aria-label': name(w), onchange: () => onchange && onchange(box.read()) }));
     const box = el('div', { class: 'days', role: 'group', 'aria-label': label }, L.map((c, i) => el('label', null, c, el('span', { 'aria-hidden': 'true' }, name(W[i])))));
-    box.read = () => L.filter(c => c.checked).map(c => c.value).sort().join(''); return box;
+    box.read = () => L.filter(c => c.checked).map(c => c.value).sort().join(''); box.put = v => L.forEach(c => { c.checked = v.includes(c.value); }); return box;
   }
 
   // 전화번호: phone('연락처', '01000000001', 바뀌면) → .read() = 숫자만. 빈 칸을 누르면 010- (뒤에 010 부터 다시 적어도 한 번만 남음) · 치는 동안 - 가 저절로 · 더 치지 않고 나가면 비움
@@ -158,7 +158,7 @@ const FR_UI = (() => {
     b.put = (m, v, who) => { if (open) return; L = m; ids = v; me = who || ''; draw(); }; b.read = b.now = () => ids; draw(); return b;
   }
 
-  // 글에 맞춰 높아지는 글 칸: grow(textarea, 3) → 상자. 3줄이 넘으면 3줄만 보이고 「더 보기」 로 펼침 · 칸에 들어가면 다 보임
+  // 글에 맞춰 높아지는 글 칸: grow(textarea, 3) → 상자. 3줄이 넘으면 3줄만 보이고(아래쪽이 흐려짐) 「더 보기」 로 펼침 · 접힌 채로 고치면 칸 안에서 스크롤
   //   화면에 넣은 뒤와 값 · 폭이 바뀐 뒤에 .fit() (바뀐 것이 없으면 아무것도 하지 않음 · 글꼴이 바뀌면 .fit(true)) · .open() = 펼침
   function grow(t, lines) {
     let wide = false, last = '';
@@ -166,11 +166,11 @@ const FR_UI = (() => {
     function fit(force) {
       const w = t.offsetWidth, k = `${w}|${wide}|${t.value}`; if (!w || (k === last && force !== true)) return; last = k;
       box.style.height = box.offsetHeight + 'px'; t.style.height = 'auto';   // 재는 동안 페이지가 짧아져 스크롤이 튀지 않게
-      const s = getComputedStyle(t), full = t.scrollHeight + 2, pad = parseFloat(s.paddingBottom), cap = Math.ceil(parseFloat(s.lineHeight) * lines + parseFloat(s.paddingTop)) + 2, long = full > cap + pad + 2;   // 접으면 아래 여백을 빼서 다음 줄이 비치지 않게
-      t.style.height = (long && !wide ? cap : full) + 'px'; if (!wide) t.scrollTop = 0; box.style.height = '';
-      b.hidden = !long; b.textContent = wide ? '접기' : '더 보기'; b.setAttribute('aria-expanded', String(wide)); b.setAttribute('aria-label', `${t.getAttribute('aria-label') || '글'} ${b.textContent}`);
+      const s = getComputedStyle(t), full = t.scrollHeight + 2, cap = Math.ceil(parseFloat(s.lineHeight) * lines + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)) + 2, long = full > cap + 2;
+      t.style.height = (long && !wide ? cap : full) + 'px'; if (!wide && document.activeElement !== t) t.scrollTop = 0; box.style.height = '';
+      box.classList.toggle('folded', long && !wide); b.hidden = !long; b.replaceChildren(wide ? '접기' : '더 보기', icon(wide ? 'shut' : 'down')); b.setAttribute('aria-expanded', String(wide)); b.setAttribute('aria-label', `${t.getAttribute('aria-label') || '글'} ${wide ? '접기' : '더 보기'}`);
     }
-    t.addEventListener('input', fit); t.addEventListener('focus', () => { wide = true; fit(); });
+    t.addEventListener('input', fit);
     b.hidden = true; box.fit = fit; box.open = () => { wide = true; fit(); }; return box;
   }
 
@@ -215,19 +215,26 @@ const FR_UI = (() => {
 
   // ---------- 창 · 알림 ----------
   // dialog('제목', 내용, { big: 넓게, help: help(…) }) — 제목 줄 오른쪽 끝에 × 가 저절로. × 나 Esc 로 닫힘 (「닫기」 · 「취소」 단추를 따로 두지 않는다)
-  function dialog(title, content, { big, help: tip } = {}) {
+  //   { cls: 모양 이름 } · { bare: true } = 제목 줄 없이 내용만 (× 는 내용 안에 직접 · 처음 초점은 창에)
+  function dialog(title, content, { big, help: tip, cls, bare } = {}) {
     const from = document.activeElement, back = spot(from), x = iconBtn('close', '닫기', () => d.close()), body = el('div', { class: 'dbody' }, content); x.classList.add('x');
-    const d = el('dialog', { class: big ? 'big' : null, 'aria-label': title }, el('div', { class: 'dhead' }, el('h2', null, title), tip, x), body);
+    const d = el('dialog', { class: [big && 'big', cls].filter(Boolean).join(' ') || null, 'aria-label': title }, bare ? content : [el('div', { class: 'dhead' }, el('h2', null, title), tip, x), body]);
     d.addEventListener('cancel', e => { if (e.target === d && x.disabled) e.preventDefault(); });   // 저장하는 동안에는 닫히지 않음 (form 이 × 를 막음)
     d.addEventListener('close', e => { if (e.target !== d) return; d.remove(); const n = back() || (from !== document.body && document.querySelector('#main .bar button')); if (n && document.activeElement === document.body) n.focus({ preventScroll: true }); });   // 화면을 다시 그렸어도 열었던 단추로 초점이 돌아감
-    document.body.append(d); d.showModal();
+    document.body.append(d); d.showModal(); if (bare) { d.tabIndex = -1; d.focus({ preventScroll: true }); return d; }
     ([...body.querySelectorAll('input,select,textarea,button,a[href]')].find(n => !n.disabled && !n.closest('.acts,[hidden]')) || x).focus({ preventScroll: true });   // 첫 칸에. 칸이 없는 확인 창은 × 에 (Enter 로 바로 지워지지 않게)
     return d;
   }
   // 창 아래 단추 줄 (오른쪽 끝이 주 단추): acts('저장') · 왼쪽에 하나 더 두려면 { left: 단추 } · 빼기 · 지우기는 { warn: true }. 「저장」 이면 고친 것이 남았을 때 노란 점이 저절로 (form 이 켜고 끔)
   const acts = (label, { left, warn } = {}) => { if (left) left.classList.add('left'); return el('div', { class: 'acts' }, left, el('button', { class: 'btn main' + (warn ? ' warn' : '') }, label, label === '저장' && el('i', { class: 'dot', role: 'img', 'aria-label': '고친 것이 남음', hidden: true }))); };
-  // 잠깐 떴다 사라지는 알림
-  function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status' }, text); document.body.append(n); setTimeout(() => n.remove(), 3500); }
+  // 설정 창: 왼쪽에 항목 · 오른쪽에 그 항목 (휴대폰은 위에 항목): settings('나의 할일 설정', [['구분', 상자, 열 때마다 할 일], …])
+  function settings(title, parts) {
+    const tabs = parts.map(([name], i) => el('button', { type: 'button', onclick: () => show(i) }, name)), secs = parts.map(([name, box]) => el('section', null, el('h3', null, name), box));
+    const show = i => { tabs.forEach((b, k) => b.setAttribute('aria-pressed', String(k === i))); secs.forEach((s, k) => { s.hidden = k !== i; }); if (parts[i][2]) parts[i][2](); };
+    show(0); return dialog(title, [el('nav', { class: 'setnav', 'aria-label': '설정 항목' }, tabs), el('div', { class: 'setbody' }, secs)], { cls: 'setwin' });
+  }
+  // 잠깐 떴다 사라지는 알림 (popover = 열려 있는 창보다도 위에)
+  function toast(text) { document.querySelectorAll('.toast').forEach(n => n.remove()); const n = el('div', { class: 'toast', role: 'status', popover: 'manual' }, text); document.body.append(n); if (n.showPopover) n.showPopover(); setTimeout(() => n.remove(), 3500); }
 
   // ---------- 다시 그리기 ----------
   // 지금 초점이 있는 곳을 기억했다가, 다시 그린 뒤 같은 것(data-key · 읽어 주는 이름 · 글자)을 찾음
@@ -306,5 +313,5 @@ const FR_UI = (() => {
     const url = URL.createObjectURL(blob), a = el('a', { href: url, download: file.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60e3);
   }
 
-  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, seg, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
+  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, seg, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, settings, acts, toast, xlsx, xlDate, xlTime };
 })();

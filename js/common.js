@@ -2,10 +2,9 @@
 const FR = (() => {
   const { el, icon, art, error, dialog, acts, redraw } = FR_UI;
 
-  // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS) ----------
+  // ---------- 메뉴: 새 화면을 만들면 여기에 한 줄 → 왼쪽 메뉴와 첫 화면에 함께 나옴 (icon 은 js/ui.js 의 ICONS). 나의 할일은 메뉴가 아니라 머리줄의 단추 (js/todo.js) ----------
   const MENU = [
     { name: '근무일정표', href: 'work.html', icon: 'work' },
-    { name: '나의 할일', href: 'todo.html', icon: 'todo', staff: true },   // staff = 직원으로 로그인했을 때만 (관리자 계정에는 안 보임)
     { name: '멤버 관리', href: 'members.html', icon: 'members', admin: true },
   ];
 
@@ -133,13 +132,14 @@ const FR = (() => {
     s.read = () => cur; return s;
   }
 
-  // 삭제된 것을 보고 되살리는 창: trashList('삭제된 할 일', [{ id, name, deleted, deleted_by }], async 한 줄 => 되살림). 안 되면 까닭을 창 안에 보이고 줄은 그대로
-  function trashList(title, items, restore) {
+  // 삭제된 것을 보고 되살리는 창: trashList('삭제된 할 일', [{ id, name, deleted, deleted_by }], async 한 줄 => 되살림). 안 되면 까닭을 그 자리에 보이고 줄은 그대로. 창 없이 상자만 = trashBox
+  function trashBox(title, items, restore) {
     let L = items; const box = el('div'), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
-    const back = async x => { const i = L.indexOf(x); await f.run(async () => { await restore(x); L = L.filter(y => y !== x); draw(); FR_UI.toast('되살렸습니다.'); }); if (L.includes(x)) return; const b = box.querySelectorAll('.btn'); (b[Math.min(i, b.length - 1)] || d.querySelector('.dhead .x')).focus({ preventScroll: true }); };
+    const back = async x => { const i = L.indexOf(x); await f.run(async () => { await restore(x); L = L.filter(y => y !== x); draw(); FR_UI.toast('되살렸습니다.'); }); if (L.includes(x)) return; const b = box.querySelectorAll('.btn'), n = b[Math.min(i, b.length - 1)] || (f.closest('dialog') || f).querySelector('.dhead .x'); if (n) n.focus({ preventScroll: true }); };
     const draw = () => redraw(box, () => box.replaceChildren(L.length ? FR_UI.list(L.map(x => [el('span', { class: 'what' }, x.name, el('small', { class: 'sub' }, `${at(x.deleted)} ${x.deleted_by} 뺌`)), FR_UI.btn('되살리기', () => back(x))])) : FR_UI.empty(`${title} 없음`)));
-    draw(); const f = form(null, [box], () => {}); f.prepend(f.querySelector('.error')); const d = dialog(title, f, { big: true }); return d;
+    draw(); const f = form(null, [box], () => {}); f.prepend(f.querySelector('.error')); return f;
   }
+  const trashList = (title, items, restore) => dialog(title, trashBox(title, items, restore), { big: true });
 
   // 관리자 계정의 이름 · 비밀번호 칸 (등록 화면과 멤버 관리가 같이 씀): passFields(지금 이름, 비워도 되는지) → { nodes, read() }
   function passFields(cur, keep) {
@@ -148,12 +148,12 @@ const FR = (() => {
     return { nodes: [FR_UI.field('이름', name), FR_UI.field(keep ? '새 비밀번호' : '비밀번호', a), FR_UI.field('비밀번호 한 번 더', b)], read: () => { if (a.value !== b.value) throw fail('diff_pass'); return { name: name.value, pass: a.value }; } };
   }
 
-  // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
-  const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') && !(m.staff && user.account) : !m.staff));
-  function shell(user) {
-    document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
+  // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) · 컴퓨터는 본문 위에 머리줄. 머리줄에는 「나의 할일」 (직원만 · 관리자 계정에는 없음) ----------
+  const menuOf = user => MENU.filter(m => !LOGIN || (user && (!m.admin || user.role === 'admin')));
+  function shell(user, wait) {   // wait = 로그인을 확인하는 동안: 본문이 나중에 밀리지 않게 머리줄 자리만
+    document.querySelectorAll('.site-frame,.site-name,.side,.top').forEach(n => n.remove());
     if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
-    const here = location.pathname.split('/').pop() || 'index.html', items = menuOf(user), out = async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); };
+    const my = user && !user.account && window.FR_TODO, file = location.pathname.split('/').pop(), here = !file || file === 'todo.html' ? 'index.html' : file, items = menuOf(user), out = async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); };
     // 메뉴 접기 (컴퓨터에서만 · 이 브라우저가 기억함): 펼친 메뉴는 오른쪽 위 단추로 접고, 접은 메뉴는 나무 그림을 눌러 폄 (어느 것이 보일지는 app.css 의 .folded)
     const setFold = () => document.body.classList.toggle('folded', !!store.get('fold') && items.length > 0);
     const turn = (on, next) => () => { store.set('fold', on); setFold(); next().focus({ preventScroll: true }); };
@@ -164,12 +164,15 @@ const FR = (() => {
     document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html', 'aria-label': '산림생태복원 첫 화면' }, art.logo(), el('span', null, '산림생태복원')),
       items.length > 0 && [unfold, fold],
       items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, title: m.name, 'aria-label': m.name, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), el('span', null, m.name)))),
+      my && my.button(),
       here !== 'index.html' && el('a', { class: 'btn home', href: 'index.html', 'aria-label': '첫 화면' }, icon('home'), el('span', null, '첫 화면')),
       el('div', { class: 'art' }, art.side()),
       user && el('div', { class: 'who' }, el('span', { title: user.name }, user.name), bye)));   // 늘 메뉴의 맨 아래
+    document.body.classList.toggle('has-top', !!(my || wait));
+    if (my || wait) document.querySelector('.side').after(el('div', { class: 'top' }, my && my.button()));
   }
 
-  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.staff = 직원만 (관리자 계정은 못 엶) · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
+  // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
   async function start(draw, opt = {}) {
     const main = document.getElementById('main');
     if (opt.test && MAIN) return goHome();
@@ -177,18 +180,19 @@ const FR = (() => {
     if (!LOGIN || opt.open) return show(main, null);
     const guest = () => { if (!opt.guest) return goHome(); document.body.classList.add('guest'); return opt.guest(main); };   // guest = 로그인 화면: 컴퓨터에서 왼쪽 메뉴를 숨김
     const l = store.get('login'); if (!l || !l.token) return guest();
-    if (!main.childElementCount) main.replaceChildren(FR_UI.wait());   // 회색 자리 표시: 화면이 그려지거나 오류가 보이면 사라짐
+    shell(null, true); if (!main.childElementCount) main.replaceChildren(FR_UI.wait());   // 회색 자리 표시: 화면이 그려지거나 오류가 보이면 사라짐
     let user;
     try { user = (await send({ action: 'me', token: l.token })).user; }
     catch (e) {
-      if (e.code === 'login' || e.code === 'no_admin') { store.del('login'); return guest(); }
+      if (e.code === 'login' || e.code === 'no_admin') { store.del('login'); shell(null); return guest(); }
       main.replaceChildren(error(message(e))); return;
     }
-    if ((opt.admin && user.role !== 'admin') || (opt.staff && user.account)) return goHome();
-    shell(user); return show(main, user);
+    if (opt.admin && user.role !== 'admin') return goHome();
+    shell(user); if (window.FR_TODO && !user.account) window.FR_TODO.start(user);
+    return show(main, user);
 
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, addName, pickNew, trashList, passFields, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, addName, pickNew, trashBox, trashList, passFields, message, start });
 })();
