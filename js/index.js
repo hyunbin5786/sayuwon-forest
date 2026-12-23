@@ -25,6 +25,6 @@
 
   FR.start((main, user) => {
     const items = FR.menuOf(user), t = new Date(Date.now() + 9 * 3600e3), date = `${t.getUTCFullYear()}년 ${t.getUTCMonth() + 1}월 ${t.getUTCDate()}일 (${'일월화수목금토'[t.getUTCDay()]})`;
-    main.replaceChildren(FR.hero('산림생태복원', date, user && FR.who(user)), el('nav', { class: 'menu', 'aria-label': '메뉴' }, items.map(m => el('a', { href: m.href }, FR.icon(m.icon), m.name))));
+    main.replaceChildren(FR.hero('산림생태복원', date), el('nav', { class: 'menu', 'aria-label': '메뉴' }, items.map(m => el('a', { href: m.href }, FR.icon(m.icon), m.name))));
   }, { guest: loginBox });
 })();

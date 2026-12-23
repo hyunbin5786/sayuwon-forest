@@ -123,22 +123,19 @@ const FR = (() => {
 
   // ---------- 뼈대: 왼쪽 메뉴 (휴대폰은 머리줄) ----------
   const menuOf = user => MENU.filter(m => (LOGIN ? user && (!m.admin || user.role === 'admin') && !(m.staff && user.account) : !m.staff));
-  const FRONT = document.body.classList.contains('front');   // 첫 화면 · 로그인: 컴퓨터에서 왼쪽 메뉴를 보이지 않음 (index.html 의 body 에 적어 두어 처음부터 안 보임)
-  // 로그인한 사람 이름과 로그아웃 (왼쪽 메뉴와 첫 화면의 그림 상자가 같이 씀)
-  const who = user => el('div', { class: 'who' }, el('span', null, user.name), FR_UI.iconBtn('out', '로그아웃', async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); }));
   function shell(user) {
     document.querySelectorAll('.site-frame,.site-name,.side').forEach(n => n.remove());
     if (LABEL) { document.body.classList.add('is-test'); document.body.append(el('div', { class: 'site-frame', 'aria-hidden': 'true' }), el('div', { class: 'site-name' }, LABEL)); if (!document.title.startsWith('[')) document.title = `[테스트] ${document.title}`; }
-    const here = location.pathname.split('/').pop() || 'index.html', items = menuOf(user);
+    const here = location.pathname.split('/').pop() || 'index.html', items = menuOf(user), out = async () => { try { await call('logout'); } catch (_) {} store.del('login'); goHome(); };
     // 메뉴 접기 (컴퓨터에서만 · 이 브라우저가 기억함)
     const fold = FR_UI.iconBtn('fold', '', () => { store.set('fold', !store.get('fold')); setFold(); }); fold.classList.add('fold');
-    const setFold = () => { const on = !!store.get('fold') && items.length > 0 && !FRONT; document.body.classList.toggle('folded', on); fold.title = on ? '메뉴 펴기' : '메뉴 접기'; fold.setAttribute('aria-label', fold.title); fold.setAttribute('aria-expanded', String(!on)); };
+    const setFold = () => { const on = !!store.get('fold') && items.length > 0; document.body.classList.toggle('folded', on); fold.title = on ? '메뉴 펴기' : '메뉴 접기'; fold.setAttribute('aria-label', fold.title); fold.setAttribute('aria-expanded', String(!on)); };
     setFold();
     document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html', 'aria-label': '산림생태복원 첫 화면' }, art.logo(), el('span', null, '산림생태복원')),
       items.length > 0 && fold,
       items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, title: m.name, 'aria-label': m.name, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), el('span', null, m.name)))),
       here !== 'index.html' && el('a', { class: 'btn home', href: 'index.html', 'aria-label': '첫 화면' }, icon('home'), el('span', null, '첫 화면')),
-      user && who(user),
+      user && el('div', { class: 'who' }, el('span', null, user.name), FR_UI.iconBtn('out', '로그아웃', out)),
       el('div', { class: 'art' }, art.side())));
   }
 
@@ -148,7 +145,7 @@ const FR = (() => {
     if (opt.test && MAIN) return goHome();
     shell(null);
     if (!LOGIN || opt.open) return show(main, null);
-    const guest = () => (opt.guest ? opt.guest(main) : goHome());
+    const guest = () => { if (!opt.guest) return goHome(); document.body.classList.add('guest'); return opt.guest(main); };   // guest = 로그인 화면: 컴퓨터에서 왼쪽 메뉴를 숨김
     const l = store.get('login'); if (!l || !l.token) return guest();
     if (!main.childElementCount) main.replaceChildren(FR_UI.wait());   // 회색 자리 표시: 화면이 그려지거나 오류가 보이면 사라짐
     let user;
@@ -163,5 +160,5 @@ const FR = (() => {
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, who, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, passFields, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, passFields, message, start });
 })();

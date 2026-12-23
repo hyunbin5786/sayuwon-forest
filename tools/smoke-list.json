@@ -9,10 +9,9 @@
   ],
   "checks": [
     { "page": "index.html", "name": "메뉴에서 근무일정표로", "do": ["#main .menu a[href='work.html']"], "see": [".week .chip"] },
-    { "page": "index.html", "name": "첫 화면에는 왼쪽 메뉴가 없음 (접어 두었어도)", "do": [{ "js": "FR.store.set('fold', true)" }], "see": ["#main .menu a"], "js": "!document.querySelector('.side').offsetWidth && getComputedStyle(document.body).paddingLeft === '0px'" },
-    { "page": "index.html", "name": "첫 화면에서 로그아웃", "do": [{ "js": "(() => { const i = document.querySelector('.hero .who .ic'), b = i && i.closest('button').getBoundingClientRect(), r = i && i.getBoundingClientRect(); if (i && (r.left < b.left || r.right > b.right || r.bottom > b.bottom)) throw new Error('아이콘이 단추 밖에 있음'); })()" }, "단추:로그아웃"], "see": ["form.login"] },
-    { "page": "index.html", "name": "휴대폰: 첫 화면 머리줄은 그대로", "on": "phone", "see": [".side .brand", "#main .menu a"], "js": "[...document.querySelectorAll('.who')].filter(n => n.offsetWidth).length <= 1" },
-    { "page": "work.html", "name": "왼쪽 메뉴 접기", "do": ["단추:메뉴 접기"], "see": ["단추:메뉴 펴기"], "js": "document.body.classList.contains('folded')" },
+    { "page": "index.html", "name": "로그인하면 첫 화면에도 왼쪽 메뉴", "see": [".side .nav a[href='work.html']", "#main .menu a"], "js": "document.querySelector('.side').offsetWidth > 100" },
+    { "page": "index.html", "name": "로그아웃하면 왼쪽 메뉴 없는 로그인 화면", "do": ["단추:로그아웃"], "see": ["form.login"], "js": "!document.querySelector('.side').offsetWidth && getComputedStyle(document.body).paddingLeft === '0px'" },
+    { "page": "index.html", "name": "왼쪽 메뉴 접기", "do": ["단추:메뉴 접기"], "see": ["단추:메뉴 펴기"], "js": "document.body.classList.contains('folded')" },
     { "page": "index.html", "name": "로그인하지 않으면 로그인 화면", "guest": true, "see": ["form.login input[name='phone']", "단추:로그인"] },
 
     { "page": "index.html", "name": "로그인 상자가 화면 한가운데", "guest": true, "see": ["form.login"], "js": "(() => { const b = document.querySelector('form.login').getBoundingClientRect(), e = document.documentElement; return Math.abs(b.left - (e.clientWidth - b.right)) <= 1 && Math.abs(b.top - (innerHeight - b.bottom)) <= 1; })()" },

@@ -144,7 +144,7 @@ dialog::backdrop{background:var(--shade)}
 
 /* ===== 첫 화면 · 로그인 ===== */
 .hero{position:relative;height:var(--h-hero);margin-bottom:var(--sp-4);padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-l);background:linear-gradient(var(--hero-1),var(--hero-2));overflow:hidden}
-.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
 .hero h1,.hero p{position:relative}
 .hero .t1{fill:var(--hero-tree-1)} .hero .t2{fill:var(--hero-tree-2)} .hero .t3{fill:var(--hero-tree-3)}
 .menu{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:var(--sp-3)}
@@ -152,12 +152,7 @@ dialog::backdrop{background:var(--shade)}
 .menu a:hover{border-color:var(--main)}
 .menu .ic{width:26px;height:26px;color:var(--main)}
 @media (max-width:700px){ .hero{padding:var(--sp-4)} .menu{grid-template-columns:repeat(2,minmax(0,1fr))} }
-.hero .who{position:absolute;top:var(--sp-4);right:var(--sp-4);max-width:50%;padding:0}
-@media (max-width:899px){ .hero .who{display:none} }   /* 휴대폰은 머리줄에 있음 */
-@media (min-width:900px){   /* 컴퓨터의 첫 화면 · 로그인은 왼쪽 메뉴 없이 가운데로 */
-  .front{padding-left:0} .front .side{display:none}
-  .front .page{max-width:var(--w-front)} .front .menu{grid-template-columns:repeat(auto-fit,minmax(168px,1fr))}
-}
+@media (min-width:900px){ .guest{padding-left:0} .guest .side{display:none} }   /* 컴퓨터의 로그인 화면에만 왼쪽 메뉴가 없음 */
 /* 로그인 상자는 화면의 한가운데. 낮은 화면에서는 위에서부터 보이고 페이지가 스크롤됨 */
 .page:has(>.login){display:flex;min-height:100vh;min-height:100dvh;padding-block:var(--sp-5)}
 @media (max-width:899px){ .page:has(>.login){min-height:calc(100vh - var(--h-head));min-height:calc(100dvh - var(--h-head));padding-block:var(--sp-4) calc(var(--sp-4) + var(--h-head))} }   /* 아래에 머리줄만큼 비워 화면 전체의 가운데로 */

@@ -184,7 +184,7 @@ const FR_UI = (() => {
   const error = text => el('p', { class: 'error', role: 'alert' }, text);
   // 회색 자리 표시: 처음 불러와 보여 줄 것이 없을 때만. FR.start 가 저절로 넣고 치움
   const wait = (rows = 6) => el('div', { class: 'skel', role: 'status', 'aria-label': '불러오는 중' }, el('i', { class: 'head' }), el('div', { class: 'card' }, Array.from({ length: rows }, () => el('i'))));
-  const hero = (title, sub, ...more) => el('div', { class: 'hero' }, art.hero(), el('h1', null, title), el('p', null, sub), more);
+  const hero = (title, sub) => el('div', { class: 'hero' }, art.hero(), el('h1', null, title), el('p', null, sub));
 
   // ---------- 창 · 알림 ----------
   // dialog('제목', 내용, { big: 넓게, help: help(…) }) — 제목 줄 오른쪽 끝에 × 가 저절로. × 나 Esc 로 닫힘 (「닫기」 · 「취소」 단추를 따로 두지 않는다)
