@@ -3,7 +3,7 @@
   const { el, field, btn, acts } = FR, DOW = '일월화수목금토', PHONE = matchMedia('(max-width:700px)');
   const FULL = ['연차', '대체 휴무', '병가', '경조 휴가'];   // 하루를 쉬는 휴가 (휴무 줄에 보임) · 반차 · 출장 · 기타는 근무 줄에
   const HALF = { '오전 반차': 0.5, '오후 반차': 0.5, '반반차': 0.25 };
-  let main, admin, D, day, cells, info, seq = 0, drawn = '';   // drawn = 지금 그려져 있는 달
+  let main, admin, me = '', D, day, cells, info, seq = 0, drawn = '';   // me = 로그인한 멤버의 id (관리자 계정은 멤버가 아니라 빈 칸) · drawn = 지금 그려져 있는 달
 
   // ---------- 날짜 (글자 YYYY-MM-DD 로만 다룸) ----------
   const utc = d => new Date(d + 'T00:00:00Z'), str = t => t.toISOString().slice(0, 10), dow = d => utc(d).getUTCDay();
@@ -48,7 +48,7 @@
   }
 
   // ---------- 이름표 창 ----------
-  // put = 끌어 놓은 것 { pos: 놓은 구분, from: 함께 휴무가 될 원래 날 }. 근무 줄과 휴무 줄 사이를 건너가면 사유를 꼭 적음 (서버는 예전 화면을 위해 막지 않음)
+  // put = 끌어 놓은 것 { pos: 놓은 구분, from: 함께 휴무가 될 원래 날 }. 출장과 초과인 날만 사유를 꼭 적음 (서버는 예전 화면을 위해 막지 않음)
   function editCell(d, m, put) {
     const c = cell(d, m), e = item(d, m), src = put && put.from ? item(put.from, m) : null, old = e.memo || '', pos = D.pos.filter(p => !p.deleted || p.id === e.pos_id);
     const ps = el('select', null, pos.map(p => el('option', { value: p.id }, p.name)), el('option', { value: '' }, '휴무')); ps.value = e.pos_id;
@@ -56,10 +56,11 @@
     const tin = el('input', { type: 'time', required: true, value: e.t_in }), tout = el('input', { type: 'time', required: true, value: e.t_out });
     const memo = el('input', { maxlength: 100, autocomplete: 'off', value: old }), ot = el('p', { class: 'ot', role: 'status' });
     let moved = false, auto = old, mine = false;   // auto = 사유 칸에 저절로 들어간 글 · mine = 사람이 고쳐 적음
-    const cur = () => ({ ...c, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }), need = () => (moved && !!src) || isOff(c) !== isOff(cur());
+    const cur = () => ({ ...c, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }), trip = x => x.leave === '출장', need = () => trip(cur()) || extraOf(cur()) > 0;
+    const fresh = () => (moved && !!src) || isOff(c) !== isOff(cur()) || (trip(cur()) && !trip(c)) || (extraOf(cur()) > 0 && !extraOf(c));   // 예전 사유가 맞지 않게 되는 변경
     const over = () => {
-      const n = tin.value && tout.value ? extraOf(cur()) : 0; ot.hidden = !n; ot.textContent = n ? `초과 ${hours(n)}` : '';
-      auto = need() ? '' : old; if (!mine) memo.value = auto; memo.setAttribute('aria-required', String(need()));   // 건너가면 예전 사유를 비우고, 되돌리면 다시 보임
+      const n = extraOf(cur()) || 0; ot.hidden = !n; ot.textContent = n ? `초과 ${hours(n)}` : '';
+      auto = fresh() ? '' : old; if (!mine) memo.value = auto; memo.setAttribute('aria-required', String(need()));   // 근무 · 휴무를 건너가거나 새로 출장 · 초과가 되면 예전 사유를 비우고, 되돌리면 다시 보임
     };
     memo.addEventListener('input', () => { mine = memo.value !== auto; });
     for (const x of [ps, lv, tin, tout]) x.addEventListener('input', over); over();   // 시각을 고치는 동안 바로 보임
@@ -83,8 +84,8 @@
 
   // ---------- 그리기 ----------
   const chip = (d, m) => {
-    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장', ex = extraOf(e) > 0 && `초과 ${hours(extraOf(e))}`, same = ex && e.t_in === e.base.slice(0, 5);   // 색은 근무 · 휴무와 직책으로만 (권한과 상관없음). lv · ot 는 색이 없는 표시
-    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (extraOf(e) ? ' ot' : '') + (lead ? ' lead' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, lead && '팀장', !isOff(e) && t, ex, e.memo && `· ${e.memo}`].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm || ex) && el('small', null, [e.leave, !same && tm, ex].filter(Boolean).join(' ')));
+    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, ex = extraOf(e) > 0 && `초과 ${hours(extraOf(e))}`, same = ex && e.t_in === e.base.slice(0, 5);   // 색은 근무 · 휴무와 본인(me)인지로만. lv · ot 는 색이 없는 표시
+    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (extraOf(e) ? ' ot' : '') + (m.id === me ? ' me' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, m.job, !isOff(e) && t, ex, e.memo && `· ${e.memo}`].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm || ex) && el('small', null, [e.leave, !same && tm, ex].filter(Boolean).join(' ')));
     b.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', JSON.stringify([d, m.id])); ev.dataTransfer.effectAllowed = 'move'; });
     return b;
   };
@@ -179,7 +180,7 @@
   }
 
   FR.start((box, user) => {
-    main = box; admin = !user || user.role === 'admin'; FR.store.del('workTeam');   // 예전 화면이 남긴 팀 고르기 값
+    main = box; admin = !user || user.role === 'admin'; me = user && !user.account ? user.id : ''; FR.store.del('workTeam');   // 예전 화면이 남긴 팀 고르기 값
     day = korNow();
     PHONE.addEventListener('change', () => D && draw());
     document.addEventListener('visibilitychange', () => { if (!document.hidden && D && !document.querySelector('dialog')) load().catch(() => {}); });   // 다른 창에 갔다 오면 새로 받음
