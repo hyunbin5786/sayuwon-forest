@@ -71,7 +71,7 @@
   };
   const dayCls = d => ((info.get(d) || {}).hol || dow(d) === 0 ? ' sun' : dow(d) === 6 ? ' sat' : '') + (d === D.today ? ' today' : '');
 
-  const num = d => el('span', { class: 'num' }, String(+d.slice(8)));   // 오늘은 잎 모양
+  const num = d => el('span', { class: 'num' }, String(+d.slice(8)));   // 오늘은 동그라미
 
   function grid() {
     const ym = ymOf(day), days = range(ym + '-01', last(ym)), rows = [...posOf(days), { id: '', name: '휴무' }], weeks = [];
@@ -125,7 +125,34 @@
       return [m.name, ...[c.work, c.rest, c.leave, c.sick, c.trip, c.etc].map(n)];
     });
     const how = FR.help('월 집계', el('dl', null, [['근무', '일한 날. 반차는 0.5일, 반반차는 0.75일로 셈. 출장 · 기타인 날도 들어감'], ['휴무', '쉬는 날 + 대체 휴무'], ['연차', '연차 1일 · 반차 0.5일 · 반반차 0.25일'], ['병가 · 출장', '그런 날의 수'], ['기타', '경조 휴가 + 기타']].map(([a, b]) => [el('dt', null, a), el('dd', null, b)])), el('p', { class: 'sub' }, '아직 오지 않은 날도 그달 끝까지 셈'));
-    FR.dialog(`${ymText(ym)} 집계`, el('div', { class: 'scroll' }, rows.length ? FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum') : FR.empty('근무 없음')), { big: true, help: how });
+    FR.dialog(`${ymText(ym)} 집계`, [el('div', { class: 'scroll' }, rows.length ? FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum') : FR.empty('근무 없음')), rows.length > 0 && el('div', { class: 'acts' }, btn('엑셀 내려받기', () => safe(async () => excel(all)), 'main'))], { big: true, help: how });
+  }
+  // 엑셀: 팀이 제출하던 「근무 현황」 파일의 모양 그대로. 첫 시트 = 날짜 × 사람 · 다음 = 사람마다 한 시트. 지난 날(오늘까지)은 회색, 초과는 주황, 공휴일은 분홍
+  function excel(all) {
+    const TEAM = '산림생태복원팀', GRAY = 'D9D9D9', OVER = 'FCD5B5', HOL = 'E6B9B8', HEAD = 'E6E0EC', NAME = 'C3D69B', BOX = 't t t t', ym = ymOf(day), days = range(ym + '-01', last(ym)), yy = ym.slice(2, 4), mm = +ym.slice(5), code = yy + ym.slice(5);
+    const L = [...all].sort((a, b) => (b.job === '팀장') - (a.job === '팀장')), asOf = D.today.slice(2).replace(/-/g, '') + ' 기준', long = t => FR.xlTime(t.slice(6)) - FR.xlTime(t.slice(0, 5));   // 팀장 먼저 · 나머지는 이름 순
+    const look = (d, m) => {   // 한 사람의 하루를 엑셀의 말로
+      const e = people(d).includes(m) ? cell(d, m) : null, x = info.get(d) || {}, soon = d > D.today, end = soon ? '(예정)' : ''; if (!e) return { kind: '', state: '', leave: '', text: '', fill: soon ? null : GRAY };
+      const off = isOff(e), t = `${e.t_in}~${e.t_out}`, leave = e.leave.replace('대체 휴무', '대체휴무'), over = !off && !leave && e.plan && e.base && long(t) > long(e.base) + 1e-9;
+      return { kind: x.hol ? `공휴일${x.label ? ` (${x.label})` : ''}` : e.plan ? '근무일' : '휴무일', state: leave || (off ? '휴무' : !e.plan ? '휴일근무' + end : over ? '초과' + end : soon ? '예정' : '정상'), leave, t_in: off ? '' : e.t_in, t_out: off ? '' : e.t_out, text: off ? '휴' : t + (leave && `(${leave})`), fill: soon ? null : over ? OVER : GRAY };
+    };
+    const seen = L.map(m => days.map(d => look(d, m))), n = L.length, wide = seen.flat().some(x => x.text.length > 15) ? 23 : 17.375;
+    const first = { name: '종합 요약', cols: [7.25, 7.875, ...L.map(() => wide)], freeze: [2, 3], merge: [`A${days.length + 4}:B${days.length + 4}`], rows: [
+      { h: 17.25, cells: [{ v: `${yy}년 ${mm}월 1일 ~ ${yy}년 ${mm}월 ${days.length}일 ${TEAM} 근무 현황`, b: true, sz: 12, left: true }] },
+      { h: 18, cells: [...Array(n + 1).fill(null), { v: asOf }] },
+      { h: 25.5, cells: [{ v: yy + '년', b: true, fill: GRAY, line: 'm t m m' }, { v: mm + '월', b: true, fill: GRAY, line: 't t m m' }, ...L.map((m, i) => ({ v: m.name, b: true, line: i === n - 1 ? 't m m m' : 't t m m' }))] },
+      ...days.map((d, k) => { const fill = (info.get(d) || {}).hol ? HOL : null; return { cells: [{ v: DOW[dow(d)], fill, line: 'm t t t' }, { v: k + 1, fill, line: BOX }, ...seen.map(S => ({ v: S[k].text, fill: S[k].fill, line: 'm m t t' }))] }; }),
+      { h: 17.25, cells: [{ v: '서명', b: true, line: 'm t m m' }, { line: '- t m m' }, ...L.map((m, i) => ({ line: i === n - 1 ? 't m m m' : 't t m m' }))] }] };
+    const each = L.map((m, i) => {
+      const r = D.terms.find(x => x.member_id === m.id), wd = [...'1234560'].filter(x => r.days.includes(x));
+      return { name: m.name, tab: '92D050', cols: [12, 6, 16.75, 8, 8, 16, 12, 34], freeze: [0, 4], merge: ['A1:H1'], rows: [
+        { h: 20.25, cells: [{ v: `[${code}] ${TEAM} 근태 현황`, b: true, sz: 14 }] },
+        { h: 20.25, cells: [...Array(7).fill(null), { v: asOf }] },
+        { cells: [{ v: m.name, b: true, fill: NAME }, ...(wd.length ? [{ v: `주${wd.length}일` }, { v: '근무 : ' + wd.map(x => DOW[x]).join('') }, { v: FR.xlTime(r.t_in), fmt: 'h:mm' }, { v: FR.xlTime(r.t_out), fmt: 'h:mm' }, { v: `공휴일 ${r.hol_work ? '근무' : '휴무'} 계약` }] : [])] },
+        { cells: ['날짜', '요일', '구분', '출근', '퇴근', '상태', '휴가 구분', '사유 · 메모'].map(v => ({ v, b: true, fill: HEAD, line: BOX })) },
+        ...days.map((d, k) => { const x = seen[i][k], s = { fill: x.fill, line: BOX }, time = t => (t ? { v: FR.xlTime(t), fmt: 'hh:mm', ...s } : s); return { cells: [{ v: FR.xlDate(d), fmt: 'yyyy-mm-dd', ...s }, { v: DOW[dow(d)], ...s }, { v: x.kind, ...s }, time(x.t_in), time(x.t_out), { v: x.state, ...s }, { v: x.leave, ...s }, { wrap: true, ...s }] }; })] };
+    });
+    FR.xlsx(`(제출용) ${code} ${TEAM} 근무 현황(${asOf.slice(0, 6)})`, [first, ...each]);
   }
   async function logs() {
     const ym = ymOf(day), { log } = await FR.call('workLog', { ym }), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');

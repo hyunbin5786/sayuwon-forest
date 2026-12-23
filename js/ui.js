@@ -246,5 +246,44 @@ const FR_UI = (() => {
     const room = n.maxLength < 0 ? Infinity : n.maxLength - n.value.length + (n.selectionEnd - n.selectionStart); n.setRangeText(t.slice(0, room), n.selectionStart, n.selectionEnd, 'end'); n.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast };
+  // ---------- 엑셀 파일 내려받기: xlsx('파일 이름', [시트 …]) — 바깥 도구 없이 브라우저에서 바로 만듦 (.xlsx 는 XML 여러 장을 묶은 zip) ----------
+  //   시트 = { name, tab: 이름표 색, cols: [열 너비], freeze: [왼쪽 열 수, 위 줄 수], merge: ['A1:H1'], rows: [{ h: 줄 높이, cells: [칸 …] }] } · 칸 = 비움(null) 또는 { v: 글자나 숫자, …모양 }
+  //   모양 = { b: 굵게, sz: 글자 크기, fill: 'D9D9D9', line: '왼 오른 위 아래'(- 없음 · t 얇게 · m 굵게), fmt: 'yyyy-mm-dd', left, wrap }. 날짜와 시각은 숫자로 (xlDate · xlTime)
+  const xlDate = d => Date.parse(d + 'T00:00:00Z') / 864e5 + 25569, xlTime = t => (+t.slice(0, 2) * 60 + +t.slice(3)) / 1440;
+  const xe = v => String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  function zip(files) {   // 압축하지 않고 묶기만 함
+    const enc = new TextEncoder(), out = [], dir = []; let at = 0, size = 0;
+    const head = (sig, more) => { const b = new DataView(new ArrayBuffer(more.reduce((n, [w]) => n + w, 4))); let i = 4; b.setUint32(0, sig, true); for (const [w, v] of more) { if (w === 2) b.setUint16(i, v, true); else b.setUint32(i, v, true); i += w; } return new Uint8Array(b.buffer); };
+    for (const [name, text] of files) {
+      const n = enc.encode(name), d = enc.encode(text); let c = 0xFFFFFFFF; for (const x of d) c = CRC[(c ^ x) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+      const same = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 0x21], [4, c], [4, d.length], [4, d.length], [2, n.length], [2, 0]], h = head(0x04034b50, same);
+      out.push(h, n, d); dir.push(head(0x02014b50, [[2, 20], ...same, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), n); at += h.length + n.length + d.length;
+    }
+    for (const x of dir) size += x.length;
+    return [...out, ...dir, head(0x06054b50, [[2, 0], [2, 0], [2, files.length], [2, files.length], [4, size], [4, at], [2, 0]])];
+  }
+  function xlsx(file, sheets) {
+    const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n', NS = 'http://schemas.openxmlformats.org/', M = `xmlns="${NS}spreadsheetml/2006/main"`, R = `${NS}officeDocument/2006/relationships`, PR = `${NS}package/2006/relationships`;
+    const set = first => { const L = [...first]; return { L, id: x => { const i = L.indexOf(x); return i < 0 ? L.push(x) - 1 : i; } }; }, col = i => (i > 25 ? col(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + i % 26);
+    const font = (sz, b) => `<font>${b ? '<b/>' : ''}<sz val="${sz}"/><name val="맑은 고딕"/><family val="3"/><charset val="129"/></font>`, side = (tag, c) => (c === 't' || c === 'm' ? `<${tag} style="${c === 't' ? 'thin' : 'medium'}"><color auto="1"/></${tag}>` : `<${tag}/>`);
+    const edge = s => { const [l, r, t, b] = s.split(' '); return `<border>${side('left', l)}${side('right', r)}${side('top', t)}${side('bottom', b)}<diagonal/></border>`; };
+    const fonts = set([font(11)]), fills = set(['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>']), edges = set([edge('- - - -')]), fmts = set([]), xfs = set(['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>']);
+    const style = c => xfs.id(`<xf numFmtId="${c.fmt ? 164 + fmts.id(c.fmt) : 0}" fontId="${fonts.id(font(c.sz || 11, c.b))}" fillId="${c.fill ? fills.id(`<fill><patternFill patternType="solid"><fgColor rgb="FF${c.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0}" borderId="${edges.id(edge(c.line || '- - - -'))}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${c.left ? 'left' : 'center'}" vertical="center"${c.wrap ? ' wrapText="1"' : ''}/></xf>`);
+    const cell = (c, r, i) => { if (!c) return ''; const at = `r="${col(i)}${r}" s="${style(c)}"`; return c.v == null || c.v === '' ? `<c ${at}/>` : typeof c.v === 'number' ? `<c ${at}><v>${c.v}</v></c>` : `<c ${at} t="inlineStr"><is><t xml:space="preserve">${xe(c.v)}</t></is></c>`; };
+    const used = new Set(), names = sheets.map(s => { const n = (s.name.replace(/[\[\]:*?/\\]/g, ' ').replace(/^'+|'+$/g, '').trim() || '시트').slice(0, 27); let k = n; for (let i = 2; used.has(k.toLowerCase()); i++) k = `${n}(${i})`; used.add(k.toLowerCase()); return k; });   // 엑셀은 같은 이름의 시트를 받지 않음
+    const pages = sheets.map(({ tab, cols, freeze: [fx, fy], merge = [], rows }, i) => `${X}<worksheet ${M}><sheetPr>${tab ? `<tabColor rgb="FF${tab}"/>` : ''}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView${i ? '' : ' tabSelected="1"'} workbookViewId="0"><pane${fx ? ` xSplit="${fx}"` : ''} ySplit="${fy}" topLeftCell="${col(fx)}${fy + 1}" activePane="${fx ? 'bottomRight' : 'bottomLeft'}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="16.5"/><cols>${cols.map((w, k) => `<col min="${k + 1}" max="${k + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map(({ h, cells }, r) => `<row r="${r + 1}"${h ? ` ht="${h}" customHeight="1"` : ''}>${cells.map((c, k) => cell(c, r + 1, k)).join('')}</row>`).join('')}</sheetData>${merge.length ? `<mergeCells count="${merge.length}">${merge.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}<pageMargins left="0.25" right="0.25" top="0.75" bottom="0.75" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToHeight="0"/></worksheet>`);   // 인쇄하면 A4 세로 한 장 폭에 맞음
+    const list = (tag, L) => `<${tag} count="${L.length}">${L.join('')}</${tag}>`, rel = (id, type, to) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${to}"/>`, part = (name, type) => `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${type}+xml"/>`;
+    const blob = new Blob(zip([
+      ['[Content_Types].xml', `${X}<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${part('xl/workbook.xml', 'sheet.main')}${part('xl/styles.xml', 'styles')}${pages.map((_, i) => part(`xl/worksheets/sheet${i + 1}.xml`, 'worksheet')).join('')}</Types>`],
+      ['_rels/.rels', `${X}<Relationships xmlns="${PR}">${rel('rId1', 'officeDocument', 'xl/workbook.xml')}</Relationships>`],
+      ['xl/workbook.xml', `${X}<workbook ${M} xmlns:r="${R}"><sheets>${names.map((n, i) => `<sheet name="${xe(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${PR}">${pages.map((_, i) => rel(`rId${i + 1}`, 'worksheet', `worksheets/sheet${i + 1}.xml`)).join('')}${rel(`rId${pages.length + 1}`, 'styles', 'styles.xml')}</Relationships>`],
+      ['xl/styles.xml', `${X}<styleSheet ${M}>${fmts.L.length ? list('numFmts', fmts.L.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xe(f)}"/>`)) : ''}${list('fonts', fonts.L)}${list('fills', fills.L)}${list('borders', edges.L)}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${list('cellXfs', xfs.L)}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+      ...pages.map((p, i) => [`xl/worksheets/sheet${i + 1}.xml`, p]),
+    ]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob), a = el('a', { href: url, download: file.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60e3);
+  }
+
+  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
 })();

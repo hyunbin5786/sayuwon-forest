@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 11 };
+const INFO = { app: 'sayuwon-forest', api: 12 };
 // 로그인: 직원은 이름 + 연락처(members) · 관리자 계정은 이름 + 비밀번호(accounts). 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -349,26 +349,28 @@ const cleanReason = v => text(v).trim().slice(0, 100);
 
 // from ~ to 의 근무표를 셈함 (읽기만). 칸 = { day, member_id, pos_id, t_in, t_out, leave, updated, auto, base }
 //   근무 요일을 하나도 고르지 않은 동안은 칸이 없음 (휴무 줄에도 안 나옴). 사람이 고친 칸만 보임
-//   auto = 1 등록된 대로 (updated 는 빈칸) · 0 사람이 고침      base = 그날 등록된 시각 「08:00~18:00」 (비면 등록되기 전이라 되돌릴 값이 없음)
+//   auto = 1 등록된 대로 (updated 는 빈칸) · 0 사람이 고침      base = 그날 등록된 시각 「08:00~18:00」 (비면 등록되기 전이라 되돌릴 값이 없음) · plan = 1 등록된 대로면 일하는 날
+//   terms = 멤버마다 마지막 날(to)에 쓰는 등록 값 (엑셀의 「주6일 · 근무 요일」)
 async function board(env, from, to) {
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
   const [M, R, P, W, E] = (await env.DB.batch([q(`SELECT x.*, m.added FROM (${MEMBER_ROW}) x JOIN members m ON m.id = x.id ORDER BY x.name, x.id`), q(`SELECT * FROM work_rules ORDER BY day`), q(`SELECT id FROM lists WHERE kind = 'pos' AND deleted = '' ORDER BY ord, rowid LIMIT 1`),
     q(`SELECT day, label, hol FROM work_days WHERE day BETWEEN ? AND ?`, from, to), q(`SELECT day, member_id, pos_id, t_in, t_out, leave, updated FROM work_entries WHERE day BETWEEN ? AND ? AND auto <> 1`, from, to)])).map(r => r.results);
-  const rules = new Map(), info = new Map(W.map(x => [x.day, x])), hand = new Map(E.map(e => [e.day + e.member_id, e])), entries = [], days = span(from, to);
+  const rules = new Map(), info = new Map(W.map(x => [x.day, x])), hand = new Map(E.map(e => [e.day + e.member_id, e])), entries = [], terms = [], days = span(from, to);
   for (const r of R) { if (!rules.has(r.id)) rules.set(r.id, []); rules.get(r.id).push(r); }
   const at = (L, d) => { let v = null; for (const r of L) { if (r.day > d) break; v = r; } return v; };
   for (const d of days) if (!info.has(d) && HOLIDAYS[d.slice(5)]) info.set(d, { day: d, label: HOLIDAYS[d.slice(5)], hol: 1 });
   const top = rules.get('pos') || [{ day: '', pos_id: P.length ? P[0].id : '' }];
   for (const m of M) {
-    const L = rules.get(m.id) || [{ day: korDay(m.added) || today(), t_in: m.t_in || '08:00', t_out: m.t_out || '18:00', days: m.days, hol_work: m.hol_work }], end = korDay(m.deleted);
+    const L = rules.get(m.id) || [{ day: korDay(m.added) || today(), t_in: m.t_in || '08:00', t_out: m.t_out || '18:00', days: m.days, hol_work: m.hol_work }], end = korDay(m.deleted), z = at(L, to);
+    { const { t_in, t_out, days: wd, hol_work } = z && z.t_in ? z : m; terms.push({ member_id: m.id, t_in, t_out, days: wd, hol_work }); }
     for (const d of days) {
       const r = !end || d < end ? at(L, d) : null; if (r && !r.t_in) continue;   // 뺐다가 되살린 멤버가 빠져 있던 동안
-      const h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '';
-      if (h) entries.push({ ...h, auto: 0, base });
-      else if (r && r.days) entries.push({ day: d, member_id: m.id, pos_id: r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base });
+      const h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '', plan = r && r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? 1 : 0;
+      if (h) entries.push({ ...h, auto: 0, base, plan });
+      else if (r && r.days) entries.push({ day: d, member_id: m.id, pos_id: plan ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base, plan });
     }
   }
-  return { members: M.map(({ added, ...m }) => m), days: [...info.values()], entries };
+  return { members: M.map(({ added, ...m }) => m), days: [...info.values()], entries, terms };
 }
 async function workGet(env, req) {
   const from = cleanDay(req.from), to = cleanDay(req.to); if (from > to || Date.parse(to) - Date.parse(from) > 62 * 864e5) throw new Fail('bad_day');

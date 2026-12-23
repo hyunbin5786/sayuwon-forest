@@ -32,8 +32,8 @@
   --dot:#f6cf57;         /* 「저장」 뒤의 노란 점 (고친 것이 남음) */
   /* 글자 크기 */
   --fs-xs:11px; --fs-s:13px; --fs-m:15px; --fs-input:16px; --fs-l:17px; --fs-xl:22px; --fs-num:26px;
-  /* 모서리 (잎 = 오늘 표시) */
-  --r-s:7px; --r-m:10px; --r-l:16px; --r-full:99px; --r-leaf:50% 4px 50% 50%;
+  /* 모서리 */
+  --r-s:7px; --r-m:10px; --r-l:16px; --r-full:99px;
   /* 간격 */
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:40px;
   /* 크기 */

@@ -181,7 +181,7 @@ dialog::backdrop{background:var(--shade)}
 .dates button:hover{background:var(--soft)}
 .dates small{font-size:var(--fs-s);font-weight:400}
 .num{display:inline-grid;place-items:center;min-width:28px;height:28px}
-.today .num{border-radius:var(--r-leaf);background:var(--main);color:var(--white)}
+.today .num{border-radius:var(--r-full);background:var(--main);color:var(--white)}
 .week tbody td{height:30px}
 .week td.over{outline:2px dashed var(--main);outline-offset:-2px;border-radius:var(--r-s);background:var(--soft)}
 .chip{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-1);max-width:100%;margin:1px;padding:1px var(--sp-2);border:1px solid transparent;border-radius:var(--r-s);background:var(--soft);color:var(--main-d);font:inherit;font-size:var(--fs-s);font-weight:500;text-align:left;cursor:pointer}
@@ -197,7 +197,7 @@ dialog::backdrop{background:var(--shade)}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .cal .dow{text-align:center;font-size:var(--fs-s)} .cal .dow:not(.sun,.sat){color:var(--muted)}
 .cal .d{min-width:0;min-height:52px;padding:var(--sp-1) 0;border:0;border-radius:var(--r-m);background:var(--card);font:inherit;overflow:hidden;cursor:pointer} .cal .d:not(.sun,.sat){color:var(--ink)}
-.cal .num{display:grid;width:26px;min-width:0;height:24px;margin:0 auto;font-weight:600}
+.cal .num{display:grid;width:26px;min-width:0;height:26px;margin:0 auto;font-weight:600}
 .cal small{display:block;line-height:1.35;font-size:var(--fs-xs);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal .d.sel{background:var(--main);color:var(--white)} .cal .sel small{color:inherit}
 .cal .sel.today .num{background:var(--white);color:var(--main-d)}
