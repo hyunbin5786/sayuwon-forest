@@ -163,7 +163,7 @@ dialog::backdrop{background:var(--shade)}
 .login{width:100%;max-width:var(--w-box);margin:auto;padding:var(--sp-5)}
 .login .trees{display:block;width:92px;height:60px;margin:0 auto var(--sp-3);fill:var(--hero-tree-3)}
 .login h1{text-align:center}
-.login .btn{width:100%;margin-top:var(--sp-4)} .login .btn.text{margin-top:var(--sp-2)}
+.login .check input{margin:0} .login .btn{width:100%;margin-top:var(--sp-4)} .login .btn.text{margin-top:var(--sp-2)}
 
 /* ===== 근무일정표 ===== */
 .week{table-layout:fixed}
