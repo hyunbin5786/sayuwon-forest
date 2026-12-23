@@ -25,9 +25,9 @@
   }
   const cell = (d, m) => cells.get(d + m.id);
   const isOff = e => !e || !e.pos_id || FULL.includes(e.leave);
-  // 초과(분) = 창에서 적은 초과 + 등록된 시간보다 길게 고친 만큼 (휴가 · 출장인 날과 등록으로는 쉬는 날은 적은 것만)
-  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3), long = t => mins(t.slice(6)) - mins(t.slice(0, 5)), later = (t, n) => `${String(Math.floor((mins(t) + n) / 60)).padStart(2, '0')}:${String((mins(t) + n) % 60).padStart(2, '0')}`;
-  const extraOf = e => (isOff(e) ? 0 : (e.extra || 0) + (e.plan && e.base && !e.leave ? Math.max(0, long(`${e.t_in}~${e.t_out}`) - long(e.base)) : 0));
+  // 초과(분) = 그날 일한 길이(출근~퇴근)가 멤버에 등록된 길이보다 긴 만큼. 따로 적지 않고 퇴근 시각을 고치면 저절로
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3), long = t => mins(t.slice(6)) - mins(t.slice(0, 5));
+  const extraOf = e => (isOff(e) || !e.base ? 0 : Math.max(0, long(`${e.t_in}~${e.t_out}`) - long(e.base)));
   const hours = n => [n >= 60 && `${Math.floor(n / 60)}시간`, n % 60 && `${n % 60}분`].filter(Boolean).join(' ');
   // 칸은 서버가 셈해 줌: auto = 멤버에 등록된 대로 · base = 그날 등록된 시각
   // 그날 근무표에 보이는 사람: 뺀 날부터는 보이지 않음
@@ -37,7 +37,7 @@
 
   // ---------- 저장 ----------
   const change = async (action, data) => { await FR.call(action, data); await load(); };
-  const item = (d, m, v) => { const e = cell(d, m); return { day: d, member_id: m.id, pos_id: e.pos_id, t_in: e.t_in, t_out: e.t_out, leave: e.leave, extra: e.extra, memo: e.memo, updated: e.updated, ...v }; };
+  const item = (d, m, v) => { const e = cell(d, m); return { day: d, member_id: m.id, pos_id: e.pos_id, t_in: e.t_in, t_out: e.t_out, leave: e.leave, memo: e.memo, updated: e.updated, ...v }; };
 
   // 끌어 놓기: 같은 날 = 구분을 바꿈 · 다른 날 = 원래 날은 휴무로, 놓은 날에 근무로
   async function drop(from, id, to, pos) {
@@ -45,7 +45,7 @@
     if (from !== to && !cell(to, m)) return FR.toast('그날 근무표에 없는 사람입니다.');
     if (from !== to && !pos) return FR.toast('휴무로 바꾸려면 같은 날의 휴무 줄에 놓아 주세요.');
     const src = item(from, m), items = [item(to, m, { pos_id: pos, leave: '' })];
-    if (from !== to && !isOff(cell(from, m))) { items[0].t_in = src.t_in; items[0].t_out = src.t_out; items[0].extra = src.extra; items[0].memo = src.memo || items[0].memo; items.push({ ...src, pos_id: '', leave: '', extra: 0, memo: '' }); }
+    if (from !== to && !isOff(cell(from, m))) { items[0].t_in = src.t_in; items[0].t_out = src.t_out; items[0].memo = src.memo || items[0].memo; items.push({ ...src, pos_id: '', leave: '', memo: '' }); }
     try { await change('workSet', { items }); FR.toast(`${m.name} · ${dayText(to)} ${pos ? D.pos.find(p => p.id === pos).name : '휴무'}`); } catch (e) { FR.toast(FR.message(e)); await load(); }
   }
 
@@ -55,11 +55,12 @@
     const ps = el('select', null, pos.map(p => el('option', { value: p.id }, p.name)), el('option', { value: '' }, '휴무')); ps.value = e.pos_id;
     const lv = el('select', null, el('option', { value: '' }, '없음'), D.leaves.map(x => el('option', { value: x }, x))); lv.value = e.leave;
     const tin = el('input', { type: 'time', required: true, value: e.t_in }), tout = el('input', { type: 'time', required: true, value: e.t_out });
-    const steps = [...new Set([...Array.from({ length: 13 }, (_, i) => i * 30), e.extra || 0])].sort((a, b) => a - b), ot = el('select', null, steps.map(n => el('option', { value: n }, n ? hours(n) : '없음'))), memo = el('input', { maxlength: 100, autocomplete: 'off', value: e.memo || '' }); ot.value = e.extra || 0;
-    const rest = () => { ot.disabled = !ps.value || FULL.includes(lv.value); if (ot.disabled) ot.value = 0; }; ps.addEventListener('change', rest); lv.addEventListener('change', rest); rest();   // 쉬는 날에는 초과가 없음
+    const memo = el('input', { maxlength: 100, autocomplete: 'off', value: e.memo || '' }), ot = el('p', { class: 'ot', role: 'status' });
+    const over = () => { const n = tin.value && tout.value ? extraOf({ ...c, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }) : 0; ot.hidden = !n; ot.textContent = n ? `초과 ${hours(n)}` : ''; };
+    for (const x of [ps, lv, tin, tout]) x.addEventListener('input', over); over();   // 시각을 고치는 동안 바로 보임
     const back = !c.auto && c.base && btn('등록된 대로', () => safe(async () => { await change('workAuto', { day: d, member_id: m.id, updated: e.updated }); w.close(); }));   // 고친 날만
-    const f = FR.form(null, [field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), field('초과 근무', ot), field('사유 · 메모', memo), acts('저장', { left: back })],
-      async () => { await change('workSet', { items: [{ ...e, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value, extra: +ot.value, memo: memo.value }] }); w.close(); });
+    const f = FR.form(null, [field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), ot, field('사유 · 메모', memo), acts('저장', { left: back })],
+      async () => { await change('workSet', { items: [{ ...e, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value, memo: memo.value }] }); w.close(); });
     const w = FR.dialog(`${m.name} · ${dayText(d)}`, f);
   }
   function editDay(d) {
@@ -70,8 +71,8 @@
 
   // ---------- 그리기 ----------
   const chip = (d, m) => {
-    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장', ex = e.extra > 0 && `초과 ${hours(e.extra)}`;   // 색은 직책으로만 (권한과 상관없음)
-    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (extraOf(e) ? ' ot' : '') + (lead ? ' lead' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, lead && '팀장', !isOff(e) && t, ex, e.memo && `· ${e.memo}`].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm || ex) && el('small', null, [e.leave, tm, ex].filter(Boolean).join(' ')));
+    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장', ex = extraOf(e) > 0 && `초과 ${hours(extraOf(e))}`, same = ex && e.t_in === e.base.slice(0, 5);   // 색은 직책으로만 (권한과 상관없음)
+    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (extraOf(e) ? ' ot' : '') + (lead ? ' lead' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, lead && '팀장', !isOff(e) && t, ex, e.memo && `· ${e.memo}`].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm || ex) && el('small', null, [e.leave, !same && tm, ex].filter(Boolean).join(' ')));
     b.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', JSON.stringify([d, m.id])); ev.dataTransfer.effectAllowed = 'move'; });
     return b;
   };
@@ -130,7 +131,7 @@
         if (!isOff(e)) c.work += 1 - (HALF[l] || 0); else if (!e.leave || l === '대체 휴무') c.rest++; }
       return [m.name, ...[c.work, c.rest, c.leave, c.sick, c.trip, c.etc].map(n), c.extra ? `${+(c.extra / 60).toFixed(2)}시간` : '-'];
     });
-    const how = FR.help('월 집계', el('dl', null, [['근무', '일한 날. 반차는 0.5일, 반반차는 0.75일로 셈. 출장 · 기타인 날도 들어감'], ['휴무', '쉬는 날 + 대체 휴무'], ['연차', '연차 1일 · 반차 0.5일 · 반반차 0.25일'], ['병가 · 출장', '그런 날의 수'], ['기타', '경조 휴가 + 기타'], ['초과', '적은 초과 근무 + 등록된 시간보다 길게 고친 시간']].map(([a, b]) => [el('dt', null, a), el('dd', null, b)])), el('p', { class: 'sub' }, '아직 오지 않은 날도 그달 끝까지 셈'));
+    const how = FR.help('월 집계', el('dl', null, [['근무', '일한 날. 반차는 0.5일, 반반차는 0.75일로 셈. 출장 · 기타인 날도 들어감'], ['휴무', '쉬는 날 + 대체 휴무'], ['연차', '연차 1일 · 반차 0.5일 · 반반차 0.25일'], ['병가 · 출장', '그런 날의 수'], ['기타', '경조 휴가 + 기타'], ['초과', '멤버에 등록된 근무 시간보다 길게 일한 시간']].map(([a, b]) => [el('dt', null, a), el('dd', null, b)])), el('p', { class: 'sub' }, '아직 오지 않은 날도 그달 끝까지 셈'));
     FR.dialog(`${ymText(ym)} 집계`, [el('div', { class: 'scroll' }, rows.length ? FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타', '초과'], rows, 'sum') : FR.empty('근무 없음')), rows.length > 0 && el('div', { class: 'acts' }, btn('엑셀 내려받기', () => safe(async () => excel(all)), 'main'))], { big: true, help: how });
   }
   // 엑셀: 팀이 제출하던 「근무 현황」 파일의 모양 그대로. 첫 시트 = 날짜 × 사람 · 다음 = 사람마다 한 시트. 지난 날(오늘까지)은 회색, 초과는 주황, 공휴일은 분홍
@@ -139,8 +140,8 @@
     const L = [...all].sort((a, b) => (b.job === '팀장') - (a.job === '팀장')), asOf = D.today.slice(2).replace(/-/g, '') + ' 기준';   // 팀장 먼저 · 나머지는 이름 순
     const look = (d, m) => {   // 한 사람의 하루를 엑셀의 말로
       const e = people(d).includes(m) ? cell(d, m) : null, x = info.get(d) || {}, soon = d > D.today, end = soon ? '(예정)' : ''; if (!e) return { kind: '', state: '', leave: '', memo: '', text: '', fill: soon ? null : GRAY };
-      const off = isOff(e), out = later(e.t_out, e.extra || 0), t = `${e.t_in}~${out}`, leave = e.leave.replace('대체 휴무', '대체휴무'), over = extraOf(e) > 0;
-      return { kind: x.hol ? `공휴일${x.label ? ` (${x.label})` : ''}` : e.plan ? '근무일' : '휴무일', state: leave ? leave + (over ? ' · 초과' : '') : off ? '휴무' : !e.plan ? `휴일근무${over ? ' · 초과' : ''}${end}` : over ? '초과' + end : soon ? '예정' : '정상', leave, memo: e.memo, t_in: off ? '' : e.t_in, t_out: off ? '' : out, text: off ? '휴' : t + (leave && `(${leave})`), fill: soon ? null : over ? OVER : GRAY };
+      const off = isOff(e), t = `${e.t_in}~${e.t_out}`, leave = e.leave.replace('대체 휴무', '대체휴무'), over = extraOf(e) > 0;
+      return { kind: x.hol ? `공휴일${x.label ? ` (${x.label})` : ''}` : e.plan ? '근무일' : '휴무일', state: leave ? leave + (over ? ' · 초과' : '') : off ? '휴무' : !e.plan ? `휴일근무${over ? ' · 초과' : ''}${end}` : over ? '초과' + end : soon ? '예정' : '정상', leave, memo: e.memo, t_in: off ? '' : e.t_in, t_out: off ? '' : e.t_out, text: off ? '휴' : t + (leave && `(${leave})`), fill: soon ? null : over ? OVER : GRAY };
     };
     const seen = L.map(m => days.map(d => look(d, m))), n = L.length, wide = seen.flat().some(x => x.text.length > 15) ? 23 : 17.375;
     const first = { name: '종합 요약', cols: [7.25, 7.875, ...L.map(() => wide)], freeze: [2, 3], merge: [`A${days.length + 4}:B${days.length + 4}`], rows: [

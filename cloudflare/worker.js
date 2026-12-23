@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 13 };
+const INFO = { app: 'sayuwon-forest', api: 14 };
 // 로그인: 직원은 이름 + 연락처(members) · 관리자 계정은 이름 + 비밀번호(accounts). 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -23,7 +23,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS member_info (member_id TEXT PRIMARY KEY, team_id TEXT NOT NULL DEFAULT '', pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, until TEXT NOT NULL DEFAULT '', job TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS work_months (ym TEXT PRIMARY KEY, made TEXT NOT NULL, fixed TEXT NOT NULL DEFAULT '', fixed_by TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS work_days (day TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '', hol INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '')`,
-  `CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, extra INTEGER NOT NULL DEFAULT 0, memo TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, member_id))`,
+  `CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, memo TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, member_id))`,
   `CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, pos_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, day))`,
   `CREATE TABLE IF NOT EXISTS work_log (id TEXT PRIMARY KEY, ym TEXT NOT NULL, at TEXT NOT NULL, who TEXT NOT NULL DEFAULT '', what TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '')`,
   `CREATE INDEX IF NOT EXISTS work_log_ym ON work_log (ym, at)`,
@@ -42,7 +42,7 @@ const SCHEMA = [
 const SEED = `INSERT OR IGNORE INTO lists (id, kind, name) VALUES ('pos0', 'pos', '근무'), ('typeA', 'type', '08:00~18:00'), ('typeB', 'type', '08:30~18:30'), ('typeC', 'type', '09:00~18:00'), ('typeD', 'type', '08:00~17:00')`;
 // 이미 있는 표에 나중에 더한 칸 [표, 칸, 모양]. 새 DB 는 위의 SCHEMA 로 처음부터 있음. 더하기만 하고 없애지 않는다
 const ADDED = [['lists', 'base', "TEXT NOT NULL DEFAULT ''"], ['member_info', 'job', "TEXT NOT NULL DEFAULT ''"], ['work_entries', 'auto', 'INTEGER NOT NULL DEFAULT 0'],
-  ['work_entries', 'extra', 'INTEGER NOT NULL DEFAULT 0'], ['work_entries', 'memo', "TEXT NOT NULL DEFAULT ''"]];
+  ['work_entries', 'memo', "TEXT NOT NULL DEFAULT ''"]];
 // 백업하고 테스트 DB 로 복사하는 표 = 칸 목록. 새 업무의 표를 만들면 여기에도 꼭 더한다 (로그인 기록 · 서버 표시는 넣지 않음)
 const COPY = {
   members: ['id', 'name', 'phone', 'role', 'added', 'added_by', 'updated', 'updated_by', 'deleted', 'deleted_by'],
@@ -51,7 +51,7 @@ const COPY = {
   member_info: ['member_id', 'team_id', 'pos_id', 't_in', 't_out', 'days', 'hol_work', 'until', 'job'],
   work_months: ['ym', 'made', 'fixed', 'fixed_by'],
   work_days: ['day', 'label', 'hol', 'updated'],
-  work_entries: ['day', 'member_id', 'pos_id', 't_in', 't_out', 'leave', 'updated', 'auto', 'extra', 'memo'],
+  work_entries: ['day', 'member_id', 'pos_id', 't_in', 't_out', 'leave', 'updated', 'auto', 'memo'],
   work_rules: ['id', 'day', 't_in', 't_out', 'days', 'hol_work', 'pos_id'],
   work_log: ['id', 'ym', 'at', 'who', 'what', 'reason'],
   todos: ['id', 'name', 'memo', 'due', 'repeat', 'made', 'made_by', 'updated', 'deleted', 'deleted_by'],
@@ -323,8 +323,8 @@ async function listSave(env, req) {
 // ---------- 근무일정표 ----------
 // 근무표는 미리 만들어 두지 않는다. 볼 때마다 「멤버에 등록된 값(work_rules) + 사람이 고친 날(work_entries)」로 셈한다 — 여는 것만으로는 아무것도 저장하지 않음
 //   work_rules   한 줄 = 그 날(day)부터 쓰는 값. id = 멤버 (출퇴근 · 요일 · 공휴일 근무) 또는 'pos' (저절로 들어갈 구분 = 목록의 맨 위). 값을 바꾸면 오늘 날짜로 한 줄이 늘어, 지난 날은 그때의 값으로 남는다. t_in 이 비면 그 날부터 멤버가 아니던 동안 (memberRestore 가 적음)
-//   work_entries 한 줄 = 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 (구분은 그대로 남아 휴가를 없애면 다시 근무) · auto = 1 이면 이 줄을 쓰지 않고 등록된 대로 · extra = 퇴근 시각 뒤의 초과 근무(분) · memo = 사유
-const LEAVES = ['연차', '오전 반차', '오후 반차', '반반차', '대체 휴무', '병가', '경조 휴가', '출장', '기타'], RESTS = ['연차', '대체 휴무', '병가', '경조 휴가'];   // RESTS = 하루를 쉬는 것
+//   work_entries 한 줄 = 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 (구분은 그대로 남아 휴가를 없애면 다시 근무) · auto = 1 이면 이 줄을 쓰지 않고 등록된 대로 · memo = 사유
+const LEAVES = ['연차', '오전 반차', '오후 반차', '반반차', '대체 휴무', '병가', '경조 휴가', '출장', '기타'];
 const HOLIDAYS = { '01-01': '신정', '03-01': '삼일절', '05-05': '어린이날', '06-06': '현충일', '08-15': '광복절', '10-03': '개천절', '10-09': '한글날', '12-25': '성탄절' };   // 날짜가 해마다 같은 것만 · 나머지는 화면에서 날짜를 눌러 적음
 const today = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // 한국 날짜
 const dow = d => new Date(d + 'T00:00:00Z').getUTCDay();
@@ -355,7 +355,7 @@ const cleanReason = v => text(v).trim().slice(0, 100);
 async function board(env, from, to) {
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
   const [M, R, P, W, E] = (await env.DB.batch([q(`SELECT x.*, m.added FROM (${MEMBER_ROW}) x JOIN members m ON m.id = x.id ORDER BY x.name, x.id`), q(`SELECT * FROM work_rules ORDER BY day`), q(`SELECT id FROM lists WHERE kind = 'pos' AND deleted = '' ORDER BY ord, rowid LIMIT 1`),
-    q(`SELECT day, label, hol FROM work_days WHERE day BETWEEN ? AND ?`, from, to), q(`SELECT day, member_id, pos_id, t_in, t_out, leave, updated, extra, memo FROM work_entries WHERE day BETWEEN ? AND ? AND auto <> 1`, from, to)])).map(r => r.results);
+    q(`SELECT day, label, hol FROM work_days WHERE day BETWEEN ? AND ?`, from, to), q(`SELECT day, member_id, pos_id, t_in, t_out, leave, updated, memo FROM work_entries WHERE day BETWEEN ? AND ? AND auto <> 1`, from, to)])).map(r => r.results);
   const rules = new Map(), info = new Map(W.map(x => [x.day, x])), hand = new Map(E.map(e => [e.day + e.member_id, e])), entries = [], terms = [], days = span(from, to);
   for (const r of R) { if (!rules.has(r.id)) rules.set(r.id, []); rules.get(r.id).push(r); }
   const at = (L, d) => { let v = null; for (const r of L) { if (r.day > d) break; v = r; } return v; };
@@ -368,7 +368,7 @@ async function board(env, from, to) {
       const r = !end || d < end ? at(L, d) : null; if (r && !r.t_in) continue;   // 뺐다가 되살린 멤버가 빠져 있던 동안
       const h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '', plan = r && r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? 1 : 0;
       if (h) entries.push({ ...h, auto: 0, base, plan });
-      else if (r && r.days) entries.push({ day: d, member_id: m.id, pos_id: plan ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', extra: 0, memo: '', auto: 1, base, plan });
+      else if (r && r.days) entries.push({ day: d, member_id: m.id, pos_id: plan ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', memo: '', auto: 1, base, plan });
     }
   }
   return { members: M.map(({ added, ...m }) => m), days: [...info.values()], entries, terms };
@@ -378,12 +378,11 @@ async function workGet(env, req) {
   const [L, B] = await Promise.all([lists(env), board(env, from, to)]);
   return { today: today(), leaves: LEAVES, ...L, ...B, months: [...new Set(span(from, to).map(d => d.slice(0, 7)))].map(ym => ({ ym, fixed: '' })) };   // months = 예전 화면(만들기 · 확정이 있던)이 늘 표를 보이게
 }
-const mins = t => +t.slice(0, 2) * 60 + +t.slice(3), long = n => [n >= 60 && `${Math.floor(n / 60)}시간`, n % 60 && `${n % 60}분`].filter(Boolean).join(' ');
-const say = (L, o) => (o.pos_id || o.leave ? [(L.find(p => p.id === o.pos_id) || {}).name, o.leave, `${o.t_in}~${o.t_out}`, o.extra && `초과 ${long(o.extra)}`].filter(Boolean).join(' ') : '휴무') + (o.memo ? ` (${o.memo})` : '');
-// 칸 고치기: items = [{day, member_id, pos_id, t_in, t_out, leave, extra, memo, updated(화면이 본 값)}] — 끌어 옮기기는 두 칸을 한 번에. 바뀐 것이 없는 칸은 저장하지 않음 (등록된 대로 남음)
+const say = (L, o) => (o.pos_id || o.leave ? [(L.find(p => p.id === o.pos_id) || {}).name, o.leave, `${o.t_in}~${o.t_out}`].filter(Boolean).join(' ') : '휴무') + (o.memo ? ` (${o.memo})` : '');
+// 칸 고치기: items = [{day, member_id, pos_id, t_in, t_out, leave, memo, updated(화면이 본 값)}] — 끌어 옮기기는 두 칸을 한 번에. 바뀐 것이 없는 칸은 저장하지 않음 (등록된 대로 남음)
 async function workSet(env, req, ctx) {
   const reason = cleanReason(req.reason); if (!Array.isArray(req.items) || !req.items.length || req.items.length > 4) throw new Fail('bad_request');
-  const items = req.items.map(x => ({ day: cleanDay(x && x.day), member_id: text(x.member_id), pos_id: text(x.pos_id), t_in: cleanTime(x.t_in), t_out: cleanTime(x.t_out), leave: text(x.leave), extra: x.extra, memo: x.memo, updated: text(x.updated) }));
+  const items = req.items.map(x => ({ day: cleanDay(x && x.day), member_id: text(x.member_id), pos_id: text(x.pos_id), t_in: cleanTime(x.t_in), t_out: cleanTime(x.t_out), leave: text(x.leave), memo: x.memo, updated: text(x.updated) }));
   if (new Set(items.map(x => x.day + x.member_id)).size !== items.length) throw new Fail('bad_request');
   const L = (await lists(env)).pos, at = now(), out = [], logs = {}, seen = new Map();
   for (const x of items) {
@@ -393,16 +392,13 @@ async function workSet(env, req, ctx) {
     const B = seen.get(x.day), m = B.members.find(y => y.id === x.member_id && !y.deleted), old = B.entries.find(e => e.member_id === x.member_id); if (!m) throw new Fail('no_member');
     if (!old) throw new Fail('no_cell');
     if (old.updated !== x.updated) throw new Fail('changed');
-    x.extra = x.extra === undefined ? old.extra : x.extra; x.memo = x.memo === undefined ? old.memo : cleanReason(x.memo);   // 예전 화면은 보내지 않음 → 그대로 둠
-    if (!Number.isInteger(x.extra) || x.extra < 0) throw new Fail('bad_request');
-    if (!x.pos_id || RESTS.includes(x.leave)) x.extra = 0;   // 쉬는 날에는 초과가 없음
-    if (mins(x.t_out) + x.extra >= 1440) throw new Fail('bad_time');
+    x.memo = x.memo === undefined ? old.memo : cleanReason(x.memo);   // 예전 화면은 보내지 않음 → 그대로 둠
     if (x.pos_id && x.pos_id !== old.pos_id && !L.some(p => p.id === x.pos_id && !p.deleted)) throw new Fail('gone');
-    if (['pos_id', 't_in', 't_out', 'leave', 'extra', 'memo'].every(k => x[k] === old[k])) continue;
+    if (['pos_id', 't_in', 't_out', 'leave', 'memo'].every(k => x[k] === old[k])) continue;
     const a = say(L, old), b = say(L, x), ym = x.day.slice(0, 7);
     if (a !== b) (logs[ym] = logs[ym] || []).push(`${dayText(x.day)} ${m.name} : ${a} → ${b}`);
-    out.push(env.DB.prepare(`INSERT INTO work_entries (day, member_id, pos_id, t_in, t_out, leave, updated, auto, extra, memo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)
-      ON CONFLICT (day, member_id) DO UPDATE SET pos_id = ?3, t_in = ?4, t_out = ?5, leave = ?6, updated = ?7, auto = 0, extra = ?8, memo = ?9`).bind(x.day, x.member_id, x.pos_id, x.t_in, x.t_out, x.leave, at, x.extra, x.memo));
+    out.push(env.DB.prepare(`INSERT INTO work_entries (day, member_id, pos_id, t_in, t_out, leave, updated, auto, memo) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)
+      ON CONFLICT (day, member_id) DO UPDATE SET pos_id = ?3, t_in = ?4, t_out = ?5, leave = ?6, updated = ?7, auto = 0, memo = ?8`).bind(x.day, x.member_id, x.pos_id, x.t_in, x.t_out, x.leave, at, x.memo));
   }
   for (const ym in logs) out.push(log(env, ctx, ym, logs[ym].join(' / '), reason));
   if (out.length) await env.DB.batch(out);

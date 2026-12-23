@@ -191,6 +191,7 @@ dialog::backdrop{background:var(--shade)}
 .chip.lv{background:var(--wait-s);color:var(--wait);font-weight:500}
 .chip.lead:not(.off,.lv){background:var(--main);color:var(--white)} .chip.lead:not(.off,.lv):hover{background:var(--main-d)}   /* 팀장 (휴가 · 출장은 팀원과 같은 노랑) */
 .chip.ot:not(.off),.chip.ot:not(.off):hover{background:var(--extra-s);color:var(--extra)} .chip.ot.lead{font-weight:700}   /* 초과 근무 */
+p.ot{margin:var(--sp-2) 0 0;color:var(--extra);font-size:var(--fs-s);font-weight:600}
 .chip.lead.off:not(.lv){color:var(--main-d);font-weight:700}
 .chip small{font-size:inherit;font-weight:400}
 .chip:disabled{border-color:transparent;cursor:default}
