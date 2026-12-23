@@ -5,8 +5,8 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 14 };
-// 로그인: 직원은 이름 + 연락처(members) · 관리자 계정은 이름 + 비밀번호(accounts). 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
+const INFO = { app: 'sayuwon-forest', api: 15 };
+// 로그인: 모두 이름 + 연락처(members) · 관리자는 멤버의 권한(role)으로. 이름 + 비밀번호인 관리자 계정(accounts)은 백업 도구와, 관리자인 멤버가 없을 때만 씀. 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
 // ---------- DB 표 ----------
@@ -96,10 +96,11 @@ const roleOf = host => (/^api\.[a-z0-9-]+\.workers\.dev$/.test(host) ? 'prod' : 
 const dbRole = async env => { const r = await env.DB.prepare(`SELECT v FROM meta WHERE k = 'db_role'`).first(); return r ? r.v : ''; };
 const markDb = (env, role) => env.DB.prepare(`INSERT OR IGNORE INTO meta (k, v) VALUES ('db_role', ?)`).bind(role);
 const hasAdmin = async env => !!(await env.DB.prepare(`SELECT 1 AS x FROM members WHERE role = 'admin' AND phone <> '' AND deleted = '' UNION ALL SELECT 1 FROM accounts LIMIT 1`).first());
-const ADMINS = `(SELECT count(*) FROM members WHERE role = 'admin' AND deleted = '') + (SELECT count(*) FROM accounts)`;   // 들어올 수 있는 관리자 수 (멤버 + 관리자 계정)
+const staffAdmin = async env => !!(await env.DB.prepare(`SELECT 1 AS x FROM members WHERE role = 'admin' AND phone <> '' AND deleted = '' LIMIT 1`).first());
+const OTHER = `EXISTS (SELECT 1 FROM members o WHERE o.id <> members.id AND o.role = 'admin' AND o.phone <> '' AND o.deleted = '')`;   // 이 사람 말고도 로그인할 수 있는 관리자 멤버가 있는지. 관리자 계정은 세지 않음 (평소 로그인 화면에 보이지 않아서)
 
 async function status(env, role) {
-  const o = { ok: true, ...INFO, login: LOGIN, server: role, db: 'none', dbRole: '', dbMatch: null, needAdmin: false, setup: false, admin: false };
+  const o = { ok: true, ...INFO, login: LOGIN, server: role, db: 'none', dbRole: '', dbMatch: null, needAdmin: false, setup: false, admin: false, staffAdmin: false };
   if (env.TEST_SYNC_KEY) o.testSync = true;
   if (!env.DB) return o;
   try {
@@ -107,6 +108,7 @@ async function status(env, role) {
     o.dbRole = await dbRole(env);
     if (o.dbRole) o.dbMatch = o.dbRole === role;
     o.admin = await hasAdmin(env);   // 로그인할 수 있는 관리자가 있는지 (배포 → 테스트 복사 전에 봄)
+    o.staffAdmin = o.admin && await staffAdmin(env);   // 관리자인 멤버가 있는지 (있다 · 없다만). 있으면 로그인 화면이 「관리자 로그인」 을 숨김
     o.setup = LOGIN && !!env.SETUP_KEY && o.dbMatch !== false;   // 등록 열쇠가 들어 있는 동안만 「관리자 계정 등록」 이 보임
     o.needAdmin = o.setup && !o.admin;
     o.db = 'd1';
@@ -250,10 +252,10 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
   if ('role' in set && !ROLES.includes(set.role)) throw new Fail('bad_request');
   if ('job' in set && !JOBS.includes(set.job)) throw new Fail('bad_request');
   for (let i = 0; i < 5; i++) {
-    const [a, b, c, n] = await env.DB.batch([env.DB.prepare(`${ADMIN_ROW} WHERE m.id = ? AND m.deleted = ''`).bind(id), env.DB.prepare(`SELECT id, kind FROM lists WHERE deleted = ''`), env.DB.prepare(`SELECT id FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(set.name || '', id), env.DB.prepare(`SELECT ${ADMINS} AS n`)]);
+    const [a, b, c, n] = await env.DB.batch([env.DB.prepare(`${ADMIN_ROW} WHERE m.id = ? AND m.deleted = ''`).bind(id), env.DB.prepare(`SELECT id, kind FROM lists WHERE deleted = ''`), env.DB.prepare(`SELECT id FROM members WHERE name = ? AND id <> ? AND deleted = ''`).bind(set.name || '', id), env.DB.prepare(`SELECT ${OTHER} AS n FROM members WHERE id = ?`).bind(id)]);
     const old = a.results[0], has = (kind, v) => b.results.some(x => x.kind === kind && x.id === v); if (!old) throw new Fail('no_member');
     if (c.results.length) throw new Fail('same_name');
-    if (set.role === 'member' && old.role === 'admin') { if (id === ctx.me.id) throw new Fail('self'); if (n.results[0].n < 2) throw new Fail('last_admin'); }
+    if (set.role === 'member' && old.role === 'admin') { if (id === ctx.me.id) throw new Fail('self'); if (!n.results[0].n) throw new Fail('last_admin'); }
     if ((set.role || old.role) === 'admin' && !(set.phone ?? old.phone)) throw new Fail('admin_phone');
     if (!old.t_in) { old.t_in = '08:00'; old.t_out = '18:00'; }
     if (!has('team', old.team_id)) old.team_id = '';
@@ -261,7 +263,7 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
     [m.t_in, m.t_out] = cleanType(`${text(m.t_in)}~${text(m.t_out)}`).split('~');
     if ((m.team_id && !has('team', m.team_id)) || (set.pos_id && !has('pos', m.pos_id))) throw new Fail('gone');
     const run = [keepRules(env),   // 읽은 뒤 다른 사람이 고쳤으면(updated 가 다르면) 둘 다 쓰지 않고 다시
-      env.DB.prepare(`UPDATE members SET name = ?1, phone = ?2, role = ?3, updated = ?4, updated_by = ?5 WHERE id = ?6 AND deleted = '' AND updated = ?7 AND (role <> 'admin' OR ?3 = 'admin' OR ${ADMINS} > 1)`).bind(m.name, m.phone, m.role, m.updated, ctx.me.name, id, old.updated),
+      env.DB.prepare(`UPDATE members SET name = ?1, phone = ?2, role = ?3, updated = ?4, updated_by = ?5 WHERE id = ?6 AND deleted = '' AND updated = ?7 AND (role <> 'admin' OR ?3 = 'admin' OR ${OTHER})`).bind(m.name, m.phone, m.role, m.updated, ctx.me.name, id, old.updated),
       env.DB.prepare(`INSERT INTO member_info (member_id, team_id, pos_id, t_in, t_out, days, hol_work, until, job) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9 WHERE EXISTS (SELECT 1 FROM members WHERE id = ?1 AND updated = ?10)
         ON CONFLICT (member_id) DO UPDATE SET team_id = ?2, pos_id = ?3, t_in = ?4, t_out = ?5, days = ?6, hol_work = ?7, until = ?8, job = ?9`).bind(id, m.team_id, m.pos_id, m.t_in, m.t_out, m.days, m.hol_work, m.until, m.job, m.updated),
       keepRules(env),
@@ -275,8 +277,8 @@ async function memberSet(env, req, ctx) {   // DB 에는 두 번만 다녀옴 (�
 // 줄을 지우지 않고 뺀 일시를 적음. 로그인을 쓸 때: 자기 자신과 마지막 관리자는 뺄 수 없음
 async function memberDel(env, req, ctx) {
   const id = text(req.id); if (id === ctx.me.id) throw new Fail('self');
-  const r = await env.DB.prepare(`UPDATE members SET deleted = ?, deleted_by = ? WHERE id = ? AND deleted = '' AND (role <> 'admin' OR ${ADMINS} > 1)`).bind(now(), ctx.me.name, id).run();
-  if (!r.meta.changes) throw new Fail('no_member');
+  const r = await env.DB.prepare(`UPDATE members SET deleted = ?, deleted_by = ? WHERE id = ? AND deleted = '' AND (role <> 'admin' OR ${OTHER})`).bind(now(), ctx.me.name, id).run();
+  if (!r.meta.changes) throw new Fail(await env.DB.prepare(`SELECT 1 AS x FROM members WHERE id = ? AND deleted = ''`).bind(id).first() ? 'last_admin' : 'no_member');
   return {};
 }
 // 뺀 멤버 보기 · 되살리기. 같은 이름이 이미 있으면 되살리지 않음. 권한과 연락처는 빼기 전 그대로

@@ -8,4 +8,4 @@ $path = Join-Path $PSScriptRoot 'setup-key.txt'
 if ($Clear) { if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }; Set-Clipboard -Value ' '; '이 PC 의 등록 열쇠를 지웠습니다. Cloudflare › 서버 › Settings › Variables and Secrets 의 SETUP_KEY 도 지워 주세요.'; exit 0 }
 if (-not (Test-Path -LiteralPath $path)) { $b = New-Object byte[] 24; (New-Object Security.Cryptography.RNGCryptoServiceProvider).GetBytes($b); [IO.File]::WriteAllText($path, (($b | ForEach-Object { $_.ToString('x2') }) -join ''), $Utf8) }
 Set-Clipboard -Value ([IO.File]::ReadAllText($path).Trim())
-'등록 열쇠를 클립보드에 넣었습니다. Cloudflare 의 서버 › Settings › Variables and Secrets › Secret · SETUP_KEY 에 붙여 넣고, 사이트의 「관리자 로그인 › 관리자 계정 등록」 에도 같은 값을 붙여 넣습니다.'
+'등록 열쇠를 클립보드에 넣었습니다. Cloudflare 의 서버 › Settings › Variables and Secrets › Secret · SETUP_KEY 에 붙여 넣고, 사이트의 「관리자 계정 등록」 에도 같은 값을 붙여 넣습니다.'
