@@ -39,29 +39,41 @@
   const change = async (action, data) => { await FR.call(action, data); await load(); };
   const item = (d, m, v) => { const e = cell(d, m); return { day: d, member_id: m.id, pos_id: e.pos_id, t_in: e.t_in, t_out: e.t_out, leave: e.leave, memo: e.memo, updated: e.updated, ...v }; };
 
-  // 끌어 놓기: 같은 날 = 구분을 바꿈 · 다른 날 = 원래 날은 휴무로, 놓은 날에 근무로
-  async function drop(from, id, to, pos) {
-    const m = D.members.find(x => x.id === id); if (!m || !cell(from, m) || (from === to && !isOff(cell(from, m)) && cell(from, m).pos_id === pos) || (from === to && !pos && isOff(cell(from, m)))) return;
-    if (from !== to && !cell(to, m)) return FR.toast('그날 근무표에 없는 사람입니다.');
-    if (from !== to && !pos) return FR.toast('휴무로 바꾸려면 같은 날의 휴무 줄에 놓아 주세요.');
-    const src = item(from, m), items = [item(to, m, { pos_id: pos, leave: '' })];
-    if (from !== to && !isOff(cell(from, m))) { items[0].t_in = src.t_in; items[0].t_out = src.t_out; items[0].memo = src.memo || items[0].memo; items.push({ ...src, pos_id: '', leave: '', memo: '' }); }
-    try { await change('workSet', { items }); FR.toast(`${m.name} · ${dayText(to)} ${pos ? D.pos.find(p => p.id === pos).name : '휴무'}`); } catch (e) { FR.toast(FR.message(e)); await load(); }
+  // 끌어 놓기: 바로 저장하지 않고 눌렀을 때와 같은 창을 놓은 자리의 구분으로 엶. 다른 날 = 원래 날은 휴무로, 놓은 날에 근무로
+  function drop(from, id, to, pos) {
+    const m = D.members.find(x => x.id === id), c = m && cell(from, m), same = from === to; if (!c || (same && (isOff(c) ? !pos : c.pos_id === pos))) return;
+    if (!same && !cell(to, m)) return FR.toast('그날 근무표에 없는 사람입니다.');
+    if (!same && !pos) return FR.toast('휴무로 바꾸려면 같은 날의 휴무 줄에 놓아 주세요.');
+    editCell(to, m, { pos, from: same || isOff(c) ? '' : from });
   }
 
   // ---------- 이름표 창 ----------
-  function editCell(d, m) {
-    const c = cell(d, m), e = item(d, m), pos = D.pos.filter(p => !p.deleted || p.id === e.pos_id);
+  // put = 끌어 놓은 것 { pos: 놓은 구분, from: 함께 휴무가 될 원래 날 }. 근무 줄과 휴무 줄 사이를 건너가면 사유를 꼭 적음 (서버는 예전 화면을 위해 막지 않음)
+  function editCell(d, m, put) {
+    const c = cell(d, m), e = item(d, m), src = put && put.from ? item(put.from, m) : null, old = e.memo || '', pos = D.pos.filter(p => !p.deleted || p.id === e.pos_id);
     const ps = el('select', null, pos.map(p => el('option', { value: p.id }, p.name)), el('option', { value: '' }, '휴무')); ps.value = e.pos_id;
     const lv = el('select', null, el('option', { value: '' }, '없음'), D.leaves.map(x => el('option', { value: x }, x))); lv.value = e.leave;
     const tin = el('input', { type: 'time', required: true, value: e.t_in }), tout = el('input', { type: 'time', required: true, value: e.t_out });
-    const memo = el('input', { maxlength: 100, autocomplete: 'off', value: e.memo || '' }), ot = el('p', { class: 'ot', role: 'status' });
-    const over = () => { const n = tin.value && tout.value ? extraOf({ ...c, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }) : 0; ot.hidden = !n; ot.textContent = n ? `초과 ${hours(n)}` : ''; };
+    const memo = el('input', { maxlength: 100, autocomplete: 'off', value: old }), ot = el('p', { class: 'ot', role: 'status' });
+    let moved = false, auto = old, mine = false;   // auto = 사유 칸에 저절로 들어간 글 · mine = 사람이 고쳐 적음
+    const cur = () => ({ ...c, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value }), need = () => (moved && !!src) || isOff(c) !== isOff(cur());
+    const over = () => {
+      const n = tin.value && tout.value ? extraOf(cur()) : 0; ot.hidden = !n; ot.textContent = n ? `초과 ${hours(n)}` : '';
+      auto = need() ? '' : old; if (!mine) memo.value = auto; memo.setAttribute('aria-required', String(need()));   // 건너가면 예전 사유를 비우고, 되돌리면 다시 보임
+    };
+    memo.addEventListener('input', () => { mine = memo.value !== auto; });
     for (const x of [ps, lv, tin, tout]) x.addEventListener('input', over); over();   // 시각을 고치는 동안 바로 보임
-    const back = !c.auto && c.base && btn('등록된 대로', () => safe(async () => { await change('workAuto', { day: d, member_id: m.id, updated: e.updated }); w.close(); }));   // 고친 날만
-    const f = FR.form(null, [field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), ot, field('사유 · 메모', memo), acts('저장', { left: back })],
-      async () => { await change('workSet', { items: [{ ...e, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value, memo: memo.value }] }); w.close(); });
-    const w = FR.dialog(`${m.name} · ${dayText(d)}`, f);
+    const f = FR.form(null, [field('구분', ps), field('휴가 · 출장', lv), el('div', { class: 'two' }, field('출근', tin), field('퇴근', tout)), ot, field('사유 · 메모', memo), acts('저장')],
+      async () => {
+        if (need() && !memo.value.trim()) { memo.focus(); throw Object.assign(new Error('need_memo'), { code: 'need_memo' }); }
+        const items = [{ ...e, pos_id: ps.value, leave: lv.value, t_in: tin.value, t_out: tout.value, memo: memo.value }]; if (src) items.push({ ...src, pos_id: '', leave: '', memo: memo.value });
+        await change('workSet', { items }); w.close();
+      }, { state: () => JSON.stringify([ps.value, lv.value, tin.value, tout.value, memo.value, moved]) });
+    if (put) {   // 처음 값과 다른 것으로 보이게(노란 점) 창을 만든 뒤에 놓은 자리의 값을 넣음. 같은 날 구분만 바꾸면 반차 · 출장은 그대로
+      moved = !!src; ps.value = put.pos; if (src || !put.pos || isOff(c)) lv.value = ''; if (src) { tin.value = src.t_in; tout.value = src.t_out; }
+      ps.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const w = FR.dialog(`${m.name} · ${src ? dayText(put.from) + ' → ' : ''}${dayText(d)}`, f);
   }
   function editDay(d) {
     const x = info.get(d) || { label: '', hol: 0 }, label = el('input', { maxlength: 20, autocomplete: 'off', value: x.label }), hol = el('input', { type: 'checkbox', checked: !!x.hol });
