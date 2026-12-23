@@ -60,9 +60,9 @@ a{color:inherit}
 @media (max-width:560px){ .has-user .brand span,.has-user .home span,.has-user .who span{display:none} }
 
 /* 머리줄: 컴퓨터는 왼쪽 메뉴 오른쪽 · 본문 위에 붙어 있음. 휴대폰은 단추만 위쪽 머리줄(.side)에 */
-.top{position:fixed;inset:0 0 auto var(--w-side);z-index:3;display:flex;align-items:center;height:var(--h-top);padding:0 var(--sp-5);background:var(--side)}
-.todobtn{flex:none;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 var(--sp-3);border:1px solid var(--top-line);border-radius:var(--r-s);background:var(--top-btn);color:var(--white);font:inherit;font-size:var(--fs-s);font-weight:600;white-space:nowrap;cursor:pointer} .todobtn:hover{background:var(--top-btn-on)} .todobtn:focus-visible{outline-color:var(--white)}
-.todobtn .n{padding:1px 7px;border-radius:var(--r-full);background:var(--red-s);color:var(--red);font-size:var(--fs-xs);font-weight:700;line-height:1.5}
+.top{position:fixed;inset:0 0 auto var(--w-side);z-index:3;display:flex;align-items:center;justify-content:flex-end;height:var(--h-top);padding:0 var(--sp-5);background:var(--side)}
+.todobtn{flex:none;display:inline-flex;align-items:center;gap:var(--sp-2);height:36px;padding:0 var(--sp-4);border:0;border-radius:var(--r-m);background:var(--top-btn);color:var(--white);font:inherit;font-weight:600;white-space:nowrap;cursor:pointer} .todobtn:hover{background:var(--top-btn-on)} .todobtn:focus-visible{outline-color:var(--white)}
+.todobtn .n{font-weight:700}
 @media (min-width:900px){ .side .todobtn{display:none} }
 @media (max-width:899px){ .top{display:none} .todobtn{height:var(--tap)} }
 

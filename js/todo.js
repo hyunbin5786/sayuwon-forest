@@ -1,4 +1,4 @@
-// 나의 할일: 머리줄의 「나의 할일 · 과업 n」 단추와 그 단추로 여는 큰 창. 모든 화면이 읽고 common.js 가 로그인한 뒤 start 를 부름. 규칙은 docs/화면/나의-할일.md
+// 나의 할일: 머리줄의 「나의 할일 n」 단추와 그 단추로 여는 큰 창. 모든 화면이 읽고 common.js 가 로그인한 뒤 start 를 부름. 규칙은 docs/화면/나의-할일.md
 //   창과 과업 카드는 한 번 만들어 두고 값만 새로 맞춘다(sync) — 창을 닫았다 열어도 적던 글자 · 펼친 곳 · 스크롤이 그대로
 window.FR_TODO = (() => {
   const { el, btn, icon, select } = FR, W = '일월화수목금토', NONE = 'none', KINDS = [['', '반복 없음'], ['x', '마감 없음'], ['d', '매일'], ['w', '매주'], ['m', '매달']];
@@ -273,7 +273,7 @@ window.FR_TODO = (() => {
   // ---------- 머리줄의 단추 · 시작 ----------
   function button() {
     const n = el('span', { class: 'n', hidden: true }), b = el('button', { class: 'todobtn', type: 'button', 'aria-label': '나의 할일', onclick: () => open() }, '나의 할일', n);
-    b.count = k => { n.hidden = !k; n.textContent = `과업 ${k}`; b.setAttribute('aria-label', k ? `나의 할일 · 오늘까지 과업 ${k}개` : '나의 할일'); }; if (D) b.count(mine().filter(isDue).length);
+    b.count = k => { n.hidden = !k; n.textContent = k; b.setAttribute('aria-label', k ? `나의 할일 · 오늘까지 과업 ${k}개` : '나의 할일'); }; if (D) b.count(mine().filter(isDue).length);
     buttons.add(b); return b;
   }
   function start(user) {
