@@ -9,9 +9,14 @@
   ],
   "checks": [
     { "page": "index.html", "name": "메뉴에서 근무일정표로", "do": ["#main .menu a[href='work.html']"], "see": [".week .chip"] },
-    { "page": "index.html", "name": "왼쪽 메뉴 접기", "do": ["단추:메뉴 접기"], "see": ["단추:메뉴 펴기"], "js": "document.body.classList.contains('folded')" },
+    { "page": "index.html", "name": "첫 화면에는 왼쪽 메뉴가 없음 (접어 두었어도)", "do": [{ "js": "FR.store.set('fold', true)" }], "see": ["#main .menu a"], "js": "!document.querySelector('.side').offsetWidth && getComputedStyle(document.body).paddingLeft === '0px'" },
+    { "page": "index.html", "name": "첫 화면에서 로그아웃", "do": [{ "js": "(() => { const i = document.querySelector('.hero .who .ic'), b = i && i.closest('button').getBoundingClientRect(), r = i && i.getBoundingClientRect(); if (i && (r.left < b.left || r.right > b.right || r.bottom > b.bottom)) throw new Error('아이콘이 단추 밖에 있음'); })()" }, "단추:로그아웃"], "see": ["form.login"] },
+    { "page": "index.html", "name": "휴대폰: 첫 화면 머리줄은 그대로", "on": "phone", "see": [".side .brand", "#main .menu a"], "js": "[...document.querySelectorAll('.who')].filter(n => n.offsetWidth).length <= 1" },
+    { "page": "work.html", "name": "왼쪽 메뉴 접기", "do": ["단추:메뉴 접기"], "see": ["단추:메뉴 펴기"], "js": "document.body.classList.contains('folded')" },
     { "page": "index.html", "name": "로그인하지 않으면 로그인 화면", "guest": true, "see": ["form.login input[name='phone']", "단추:로그인"] },
 
+    { "page": "index.html", "name": "로그인 상자가 화면 한가운데", "guest": true, "see": ["form.login"], "js": "(() => { const b = document.querySelector('form.login').getBoundingClientRect(), e = document.documentElement; return Math.abs(b.left - (e.clientWidth - b.right)) <= 1 && Math.abs(b.top - (innerHeight - b.bottom)) <= 1; })()" },
+    { "page": "index.html", "name": "휴대폰: 로그인 상자가 화면 한가운데", "guest": true, "on": "phone", "see": ["form.login"], "js": "(() => { const b = document.querySelector('form.login').getBoundingClientRect(), e = document.documentElement; return Math.abs(b.left - (e.clientWidth - b.right)) <= 1 && Math.abs(b.top - (innerHeight - b.bottom)) <= 1; })()" },
     { "page": "index.html", "name": "관리자 로그인 칸", "guest": true, "do": ["단추:관리자 로그인"], "see": ["form.login input[type='password']", "단추:직원 로그인"] },
     { "page": "work.html", "name": "다음 달도 저절로 채워짐", "do": ["단추:다음 달"], "see": [".week .chip:not(.off)"] },
     { "page": "work.html", "name": "이름표를 눌러 연차로", "do": ["단추:다음 달", ".week .chip:not(.off)", { "set": "dialog label:nth-of-type(2) select", "to": "연차" }, "단추:저장"], "see": [".week .chip.lv"], "js": "!document.querySelector('dialog')" },
