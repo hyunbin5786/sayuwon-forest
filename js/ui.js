@@ -61,14 +61,20 @@ const FR_UI = (() => {
     box.read = () => L.filter(c => c.checked).map(c => c.value).sort().join(''); return box;
   }
 
-  // 전화번호: phone('연락처', '01000000001', 바뀌면) → .read() = 숫자만. 빈 칸을 누르면 010- · 치는 동안 - 가 저절로 · 더 치지 않고 나가면 비움
+  // 전화번호: phone('연락처', '01000000001', 바뀌면) → .read() = 숫자만. 빈 칸을 누르면 010- (뒤에 010 부터 다시 적어도 한 번만 남음) · 치는 동안 - 가 저절로 · 더 치지 않고 나가면 비움
   const digits = v => String(v || '').replace(/\D/g, '').replace(/^82/, '0').slice(0, 11);
   const phoneText = v => { const d = digits(v), a = d.startsWith('02') ? 2 : 3, b = d.length > (d.startsWith('010') ? 0 : a + 7) ? a + 4 : a + 3; return [d.slice(0, a), d.slice(a, b), d.slice(b)].filter(Boolean).join('-'); };
+  // 미리 적힌 010- 뒤에 번호를 처음부터(010… · +82 10…) 치거나 붙여 넣었을 때 겹친 자릿수
+  const twice = r => (/^010010/.test(r) ? 3 : /^0108210\d{8}$/.test(r) ? 4 : 0);
   function phone(label, cur, onchange, attrs) {
     let last = digits(cur);
     const i = el('input', { type: 'tel', inputmode: 'tel', autocomplete: 'off', maxlength: 20, 'aria-label': label, ...attrs, value: phoneText(last),
       onfocus: () => { if (!i.value) i.value = '010-'; },
-      oninput: () => { const left = digits(i.value.slice(0, i.selectionStart)).length; i.value = phoneText(i.value); let p = 0; for (let n = 0; p < i.value.length && n < left; p++) if (/\d/.test(i.value[p])) n++; i.setSelectionRange(p, p); },
+      oninput: e => {
+        const raw = i.value.replace(/\D/g, ''), cut = /^delete/.test(e.inputType || '') ? 0 : twice(raw), head = i.value.slice(0, i.selectionStart), left = cut ? head.replace(/\D/g, '').length - cut : digits(head).length;
+        i.value = phoneText(cut ? raw[0] + raw.slice(1 + cut) : i.value); if (cut && i.value === '010') { i.value = '010-'; return; }
+        let p = 0; for (let n = 0; p < i.value.length && n < left; p++) if (/\d/.test(i.value[p])) n++; i.setSelectionRange(p, p);
+      },
       onblur: () => { if (digits(i.value).length < 4) i.value = ''; const v = i.read(); if (v !== last) { last = v; if (onchange) onchange(v); } },
       onkeydown: e => { if (e.key === 'Enter' && onchange) i.blur(); } });
     i.read = i.now = () => { const d = digits(i.value); return d.length < 4 ? '' : d; }; return i;
