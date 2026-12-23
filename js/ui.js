@@ -48,6 +48,8 @@ const FR_UI = (() => {
   // ---------- 단추 · 입력 칸 ----------
   // btn('저장', 할 일, 'main') — 모양: main(주) · warn(빼기 · 지우기) · text(글자만) · wide(한 줄 전체). iconBtn 은 그림만 있어 label 을 읽어 줌
   const btn = (label, onclick, cls) => el('button', { class: 'btn' + (cls ? ' ' + cls : ''), type: 'button', onclick }, label);
+  // 저장 단추: 고친 것이 남으면 글자 뒤에 노란 점 (FR.form 안에 두면 켜고 끄는 것이 저절로 · 점이 있든 없든 폭과 양쪽 여백이 같음). 창에서는 acts('저장') 이 이것을 씀. true = 점이 켜진 채로
+  const saveBtn = on => el('button', { class: 'btn main save' }, '저장', el('i', { class: 'dot', role: 'img', 'aria-label': '고친 것이 남음', hidden: !on }));
   const iconBtn = (name, label, onclick) => el('button', { class: 'btn icon', type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
   // 다른 화면으로 가는 단추 (테두리 있는 ↗): go('근무일정표', 'work.html')
   const go = (label, href) => el('a', { class: 'btn icon', href, title: `${label} 열기`, 'aria-label': `${label} 열기` }, icon('go'));
@@ -226,7 +228,7 @@ const FR_UI = (() => {
     return d;
   }
   // 창 아래 단추 줄 (오른쪽 끝이 주 단추): acts('저장') · 왼쪽에 하나 더 두려면 { left: 단추 } · 빼기 · 지우기는 { warn: true }. 「저장」 이면 고친 것이 남았을 때 노란 점이 저절로 (form 이 켜고 끔)
-  const acts = (label, { left, warn } = {}) => { if (left) left.classList.add('left'); return el('div', { class: 'acts' }, left, el('button', { class: 'btn main' + (warn ? ' warn' : '') }, label, label === '저장' && el('i', { class: 'dot', role: 'img', 'aria-label': '고친 것이 남음', hidden: true }))); };
+  const acts = (label, { left, warn } = {}) => { if (left) left.classList.add('left'); return el('div', { class: 'acts' }, left, label === '저장' ? saveBtn() : el('button', { class: 'btn main' + (warn ? ' warn' : '') }, label)); };
   // 설정 창: 왼쪽에 항목 · 오른쪽에 그 항목 (휴대폰은 위에 항목): settings('나의 할일 설정', [['구분', 상자, 열 때마다 할 일], …])
   function settings(title, parts) {
     const tabs = parts.map(([name], i) => el('button', { type: 'button', onclick: () => show(i) }, name)), secs = parts.map(([name, box]) => el('section', null, el('h3', null, name), box));
@@ -313,5 +315,5 @@ const FR_UI = (() => {
     const url = URL.createObjectURL(blob), a = el('a', { href: url, download: file.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60e3);
   }
 
-  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, seg, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, settings, acts, toast, xlsx, xlDate, xlTime };
+  return { el, icon, art, btn, iconBtn, saveBtn, go, help, redraw, wait, field, select, seg, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, settings, acts, toast, xlsx, xlDate, xlTime };
 })();

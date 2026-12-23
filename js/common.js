@@ -82,7 +82,7 @@ const FR = (() => {
       try { await fn(); } catch (e) { if (!e.code) console.error(e); err.textContent = message(e); err.hidden = false; } finally { b.forEach(x => { x.disabled = false; }); if (at && at.isConnected && document.activeElement === document.body) at.focus({ preventScroll: true }); }
     };
     f.addEventListener('submit', e => { e.preventDefault(); run(async () => { await submit(); if (dot) { first = now(); look(); } }); });
-    const dot = f.querySelector('.acts .dot'), now = state || (() => JSON.stringify([...f.querySelectorAll('input,select,textarea,.people')].filter(n => !n.closest('[hidden],.pop')).map(n => (n.now ? n.now() : /^(checkbox|radio)$/.test(n.type) ? n.checked : n.value))));
+    const dot = f.querySelector('.save .dot'), now = state || (() => JSON.stringify([...f.querySelectorAll('input,select,textarea,.people')].filter(n => !n.closest('[hidden],.pop')).map(n => (n.now ? n.now() : /^(checkbox|radio)$/.test(n.type) ? n.checked : n.value))));
     let first = dot && now(); const look = () => { dot.hidden = now() === first; };
     if (dot) { for (const t of ['input', 'change', 'pick', 'focusout', 'keyup']) f.addEventListener(t, look); new MutationObserver(look).observe(f, { childList: true, subtree: true }); }   // 줄을 더하고 빼고 옮긴 것도
     f.run = run;
