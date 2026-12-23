@@ -37,7 +37,7 @@
 
   // 끌어 놓기: 같은 날 = 구분을 바꿈 · 다른 날 = 원래 날은 휴무로, 놓은 날에 근무로
   async function drop(from, id, to, pos) {
-    const m = D.members.find(x => x.id === id); if (!m || (from === to && !isOff(cell(from, m)) && cell(from, m).pos_id === pos) || (from === to && !pos && isOff(cell(from, m)))) return;
+    const m = D.members.find(x => x.id === id); if (!m || !cell(from, m) || (from === to && !isOff(cell(from, m)) && cell(from, m).pos_id === pos) || (from === to && !pos && isOff(cell(from, m)))) return;
     if (from !== to && !cell(to, m)) return FR.toast('그날 근무표에 없는 사람입니다.');
     if (from !== to && !pos) return FR.toast('휴무로 바꾸려면 같은 날의 휴무 줄에 놓아 주세요.');
     const src = item(from, m), items = [item(to, m, { pos_id: pos, leave: '' })];
@@ -64,8 +64,8 @@
 
   // ---------- 그리기 ----------
   const chip = (d, m) => {
-    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted;
-    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: isOff(e) ? null : `${m.name} ${e.t_in}~${e.t_out}`, onclick: () => editCell(d, m) }, m.name, (e.leave || tm) && el('small', null, [e.leave, tm].filter(Boolean).join(' ')));
+    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장';   // 색은 직책으로만 (권한과 상관없음)
+    const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (lead ? ' lead' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, lead && '팀장', !isOff(e) && t].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm) && el('small', null, [e.leave, tm].filter(Boolean).join(' ')));
     b.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', JSON.stringify([d, m.id])); ev.dataTransfer.effectAllowed = 'move'; });
     return b;
   };
@@ -125,7 +125,7 @@
       return [m.name, ...[c.work, c.rest, c.leave, c.sick, c.trip, c.etc].map(n)];
     });
     const how = FR.help('월 집계', el('dl', null, [['근무', '일한 날. 반차는 0.5일, 반반차는 0.75일로 셈. 출장 · 기타인 날도 들어감'], ['휴무', '쉬는 날 + 대체 휴무'], ['연차', '연차 1일 · 반차 0.5일 · 반반차 0.25일'], ['병가 · 출장', '그런 날의 수'], ['기타', '경조 휴가 + 기타']].map(([a, b]) => [el('dt', null, a), el('dd', null, b)])), el('p', { class: 'sub' }, '아직 오지 않은 날도 그달 끝까지 셈'));
-    FR.dialog(`${ymText(ym)} 집계`, el('div', { class: 'scroll' }, FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum')), { big: true, help: how });
+    FR.dialog(`${ymText(ym)} 집계`, el('div', { class: 'scroll' }, rows.length ? FR.table(['이름', '근무', '휴무', '연차', '병가', '출장', '기타'], rows, 'sum') : FR.empty('근무 없음')), { big: true, help: how });
   }
   async function logs() {
     const ym = ymOf(day), { log } = await FR.call('workLog', { ym }), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('T', ' ').replace('-', '/');

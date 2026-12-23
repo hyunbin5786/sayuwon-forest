@@ -189,6 +189,8 @@ dialog::backdrop{background:var(--shade)}
 .chip[draggable=true]{cursor:grab}
 .chip.off{background:none;color:var(--muted);font-weight:400}
 .chip.lv{background:var(--wait-s);color:var(--wait);font-weight:500}
+.chip.lead:not(.off,.lv){background:var(--main);color:var(--white)} .chip.lead:not(.off,.lv):hover{background:var(--main-d)}   /* 팀장 (휴가 · 출장은 팀원과 같은 노랑) */
+.chip.lead.off:not(.lv){color:var(--main-d);font-weight:700}
 .chip small{font-size:inherit;font-weight:400}
 .chip:disabled{border-color:transparent;cursor:default}
 @media (max-width:1199px){ .week th:first-child{width:56px} .week .chip{padding:1px 5px} .week .chip small{letter-spacing:-.04em} }   /* 좁은 창에서 시각이 두 줄로 잘리지 않게 */

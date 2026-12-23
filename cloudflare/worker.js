@@ -5,7 +5,7 @@
 // 연결(Bindings): DB = D1 (배포 = forest · 테스트 = forest-test)
 // 비밀 값(Secret): SETUP_KEY = 관리자 계정을 처음 만들거나 비밀번호를 잊었을 때만 · TEST_SYNC_KEY = 테스트 서버에만 (배포 서버에는 절대 넣지 않음)
 // 코드를 고치면 아래 api 번호를 하나 올린다 (올라갔는지 이 번호로 확인 · tools\deploy.ps1)
-const INFO = { app: 'sayuwon-forest', api: 10 };
+const INFO = { app: 'sayuwon-forest', api: 11 };
 // 로그인: 직원은 이름 + 연락처(members) · 관리자 계정은 이름 + 비밀번호(accounts). 끄려면(false = 주소를 아는 사람은 누구나 보고 고침) js/common.js 의 LOGIN 도 함께
 const LOGIN = true;
 
@@ -348,6 +348,7 @@ const log = (env, ctx, ym, what, reason) => env.DB.prepare(`INSERT INTO work_log
 const cleanReason = v => text(v).trim().slice(0, 100);
 
 // from ~ to 의 근무표를 셈함 (읽기만). 칸 = { day, member_id, pos_id, t_in, t_out, leave, updated, auto, base }
+//   근무 요일을 하나도 고르지 않은 동안은 칸이 없음 (휴무 줄에도 안 나옴). 사람이 고친 칸만 보임
 //   auto = 1 등록된 대로 (updated 는 빈칸) · 0 사람이 고침      base = 그날 등록된 시각 「08:00~18:00」 (비면 등록되기 전이라 되돌릴 값이 없음)
 async function board(env, from, to) {
   const q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
@@ -364,7 +365,7 @@ async function board(env, from, to) {
       const r = !end || d < end ? at(L, d) : null; if (r && !r.t_in) continue;   // 뺐다가 되살린 멤버가 빠져 있던 동안
       const h = hand.get(d + m.id), base = r ? `${r.t_in}~${r.t_out}` : '';
       if (h) entries.push({ ...h, auto: 0, base });
-      else if (r) entries.push({ day: d, member_id: m.id, pos_id: r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base });
+      else if (r && r.days) entries.push({ day: d, member_id: m.id, pos_id: r.days.includes(String(dow(d))) && (r.hol_work || !(info.get(d) || {}).hol) ? (at(top, d) || top[0]).pos_id : '', t_in: r.t_in, t_out: r.t_out, leave: '', updated: '', auto: 1, base });
     }
   }
   return { members: M.map(({ added, ...m }) => m), days: [...info.values()], entries };
@@ -408,7 +409,7 @@ async function workAuto(env, req, ctx) {
   if (old.auto) return {};
   const r = await env.DB.prepare(`UPDATE work_entries SET auto = 1 WHERE day = ? AND member_id = ? AND updated = ? AND auto <> 1`).bind(day, id, old.updated).run(); if (!r.meta.changes) throw new Fail('changed');
   const e = (await board(env, day, day)).entries.find(x => x.member_id === id);
-  await log(env, ctx, day.slice(0, 7), `${dayText(day)} ${m.name} : ${say(L, old)} → 등록된 대로 (${say(L, e)})`, '').run();
+  await log(env, ctx, day.slice(0, 7), `${dayText(day)} ${m.name} : ${say(L, old)} → 등록된 대로 (${e ? say(L, e) : '근무 요일 없음'})`, '').run();
   return {};
 }
 // 날 이름 · 공휴일. 등록된 대로인 칸은 저절로 따라 바뀌고, 사람이 고친 칸은 그대로
