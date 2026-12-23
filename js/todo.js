@@ -14,7 +14,7 @@
   const nameOf = id => (D.members.find(m => m.id === id) || {}).name || '';
   const left = d => Math.round((Date.parse(d) - Date.parse(D.today)) / 864e5);
   const when = d => { if (!d) return null; const n = left(d); return n < 0 ? tag(`${-n}일 지남`, 'red') : n ? tag(`${n}일 남음`, '') : tag('오늘', 'wait'); };
-  const repeatText = r => (!r ? '' : r === 'd' ? '매일' : r[0] === 'w' ? `매주 ${[1, 2, 3, 4, 5, 6, 0].filter(n => r.includes(n)).map(n => W[n]).join('')}` : `매달 ${r.slice(1)}일`);
+  const repeatText = r => (!r ? '' : r === 'd' ? '매일' : r[0] === 'w' ? `매주 ${[1, 2, 3, 4, 5, 6, 0].filter(n => r.includes(n)).map(n => W[n]).join('')}` : r === 'm31' ? '매달 말일' : `매달 ${r.slice(1)}일`);
 
   // 글자 칸: 나가면 저장. 저장하지 못한 글자는 칸에 남김. 그 사이 다른 사람이 같은 칸을 고쳤으면 물어봄
   function textBox(node, save) {
@@ -85,12 +85,12 @@
   // ---------- 목록 ----------
   const VIEWS = () => [['today', '오늘까지', t => t.mine && t.day && t.day <= D.today], ['all', '전체', t => t.mine], ...D.lists.map(g => [g.id, g.name, t => t.mine && t.list === g.id]), ...(D.lists.length ? [['none', '구분 없음', t => t.mine && !t.list]] : []), ['sent', '맡긴 일', t => !t.mine], ['done', '오늘 완료', null]];
   const order = L => L.map((t, i) => [t, i]).sort(([a, i], [b, j]) => (a.day || '9999').localeCompare(b.day || '9999') || a.ord - b.ord || i - j).map(x => x[0]);   // 마감이 이른 것부터 · 같은 날은 끈 순서(끌지 않은 것 = 0 이 위) · 늦게 넣은 것이 위
-  const show = v => { view = v; FR.store.set('todoView', v); add.day(); sync(true); };
+  const show = v => { view = v; FR.store.set('todoView', v); add.turn(); sync(true); };
   const sync = top => FR.redraw(main, paint, { top });   // 다른 목록으로 가면 맨 위로 · 아니면 스크롤 자리 그대로
   function paint() {
     const V = VIEWS(), now = V.find(v => v[0] === view) || V[0]; view = now[0];
     tabs.replaceChildren(...V.map(([k, name, test]) => el('button', { class: 'pick', type: 'button', 'data-key': `pick-${k}`, 'aria-pressed': String(k === view), onclick: () => { temp = ''; show(k); } }, name, el('small', null, String(test ? D.todos.filter(test).length : D.done.length)))));
-    add.put();
+    add.put(); add.day();
     if (view === 'done') { list.replaceChildren(D.done.length ? FR.list(D.done.map(doneRow), 'dones') : FR.empty('오늘 완료한 일 없음')); return; }
     const L = order(D.todos.filter(now[2])), at = document.activeElement;
     for (const [id, r] of rows) if (!D.todos.some(t => t.id === id) && !(r.li.isConnected && r.li.contains(at) && r.dirty())) { r.li.remove(); rows.delete(id); }
@@ -116,23 +116,34 @@
   const doneRow = d => [el('span', { class: 'what' + (d.todo === openId ? ' now' : '') }, d.name, el('small', { class: 'sub' }, [`${date10(d.at) === D.today.slice(5).replace('-', '/') ? '' : date10(d.at) + ' '}${clock(d.at)} ${d.who}`, d.day && `${+d.day.slice(5, 7)}월 ${+d.day.slice(8)}일 할 일`].filter(Boolean).join(' · '))), btn('되돌리기', () => run('todoUndo', { id: d.id }))];
 
   // ---------- 넣기 ----------
+  // 사유원 운영 시스템의 나의 할일과 같은 모양 (사용자가 정함): 구분 · 이름 · ↵ / 반복 · 마감(매주는 요일 · 매달은 날짜). 담당은 넣은 뒤 줄에서 바꿈
   function addBar() {
-    const name = el('input', { maxlength: 200, required: true, autocomplete: 'off', placeholder: '할 일', 'aria-label': '새 할 일' }), base = () => (view === 'today' || view === 'done' ? D.today : '');
-    let date = FR.date('마감일', '', null, { none: '마감일 없음' }), touched = false; date.addEventListener('pick', () => { touched = true; });
-    const who = FR.people('담당', [], [], ids => { chosen = ids; f.put(); }); let chosen = null;
-    const mark = FR.pickNew('구분', '구분 없음', () => { marked = true; }, addList); let marked = false;
-    const f = FR.form({ class: 'add card' }, [name, date, mark, who, el('button', { class: 'btn main' }, '추가')], async () => {
-      const v = name.value, ids = chosen || [D.me], list = mark.hidden ? '' : mark.read(), from = view; await act('todoAdd', { name: v, due: date.read(), people: ids, list });
-      if (name.value === v) name.value = ''; chosen = null; touched = marked = false; f.day(); f.put(); name.focus();
-      if (!ids.includes(D.me)) FR.toast('「맡긴 일」 에 넣었습니다.');
-      else if (from === 'none' ? list : list !== from && D.lists.some(g => g.id === from)) FR.toast(`「${(D.lists.find(g => g.id === list) || { name: '구분 없음' }).name}」 에 넣었습니다.`);
+    const name = el('input', { maxlength: 200, required: true, autocomplete: 'off', enterkeyhint: 'done', placeholder: '업무 직접 추가 (Enter)', 'aria-label': '새 할 일' });
+    const mark = FR.pickNew('구분', '구분 없음', () => { marked = true; }, addList); let marked = false, touched = false;
+    const date = FR.date('마감일', D.today); date.addEventListener('pick', () => { touched = true; });
+    const due = el('label', { class: 'due' }, '마감', date), kind = FR.seg('반복', [['', '반복 없음'], ['x', '마감 없음'], ['d', '매일'], ['w', '매주'], ['m', '매달']], '', () => fit());
+    let days = FR.days('요일', ''), num = dayPick(D.today); const more = el('div', { class: 'more-in' });
+    const fit = () => more.replaceChildren(...{ '': [due], w: [days], m: [num] }[kind.read()] || []);
+    const go = iconBtn('enter', '추가'); go.type = 'submit';
+    const f = FR.form({ class: 'add card' }, [el('div', { class: 'top' }, mark, name, go), el('div', { class: 'how' }, kind, more)], async () => {
+      const k = kind.read(), v = name.value, list = mark.read(), repeat = k === 'w' ? 'w' + days.read() : k === 'm' ? 'm' + num.value : k === 'd' ? k : '', day = k === 'x' ? '' : k ? D.today : date.read();
+      if (repeat === 'w') throw Object.assign(new Error('need_dow'), { code: 'need_dow' });
+      const old = new Set(D.todos.map(t => t.id)), find = () => D.todos.find(t => !old.has(t.id) && t.made_by === D.me && t.name === v.replace(/\s+/g, ' ').trim());
+      await act('todoAdd', { name: v, due: day, people: [D.me], list });
+      const t = find(); if (name.value === v) name.value = '';
+      if (repeat && t) await run('todoSet', { id: t.id, set: { repeat, due: day }, was: { repeat: '', due: day } });   // 안 되면 반복 없는 할 일로 남고 까닭을 알림
+      kind.put(''); days = FR.days('요일', ''); num = dayPick(D.today); touched = false; f.day(); fit(); name.focus();
+      const x = find(), see = VIEWS().find(o => o[0] === view)[2]; if (x && !(see && see(x))) FR.toast(`추가했습니다 · ${[(D.lists.find(g => g.id === x.list) || {}).name, x.repeat ? repeatText(x.repeat) : x.due || '마감 없음'].filter(Boolean).join(' · ')}`);   // 지금 보는 목록에 없을 때만
     });
-    f.put = () => { who.put(D.members, chosen || [D.me], D.me); mark.put(D.lists, marked ? mark.read() : view); mark.hidden = !(chosen || [D.me]).includes(D.me); }; f.day = () => { if (!touched) date.put(base()); }; f.dirty = () => !!name.value.trim(); return f;
+    f.put = () => { if (!marked && D.lists.some(g => g.id === view)) last = view; mark.put(D.lists, marked ? mark.read() : last); }; let last = '';
+    f.day = () => { if (!touched) date.put(D.today); }; f.turn = () => { marked = false; last = ''; }; f.dirty = () => !!name.value.trim(); fit(); return f;
   }
+  // 매달의 날짜: 31 = 말일 (그 달에 없는 날은 서버가 말일로 셈)
+  const dayPick = (d, r) => select('날짜', Array.from({ length: 31 }, (_, i) => [String(i + 1), i === 30 ? '말일' : `${i + 1}일`]), r || String(+d.slice(8)));
 
   // ---------- 창 ----------
   function repeatOpen(t) {
-    const r = t.repeat, days = FR.days('요일', r[0] === 'w' ? r.slice(1) : String(new Date(t.day || D.today).getUTCDay())), num = select('날짜', Array.from({ length: 31 }, (_, i) => [String(i + 1), `${i + 1}일`]), r[0] === 'm' ? r.slice(1) : String(+(t.day || D.today).slice(8)));
+    const r = t.repeat, days = FR.days('요일', r[0] === 'w' ? r.slice(1) : String(new Date(t.day || D.today).getUTCDay())), num = dayPick(t.day || D.today, r[0] === 'm' ? r.slice(1) : '');
     const from = FR.date('시작', t.due || D.today), kind = select('반복', [['', '없음'], ['d', '매일'], ['w', '매주'], ['m', '매달']], r[0] || '', () => fit());
     const a = field('요일', days), b = field('날짜', num), c = field('시작', from), fit = () => { a.hidden = kind.value !== 'w'; b.hidden = kind.value !== 'm'; c.hidden = !kind.value; };
     fit();

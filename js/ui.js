@@ -22,7 +22,7 @@ const FR_UI = (() => {
     log: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', leaf: 'M12 21v-9M12 15c-5 0-7-3-7-7 5 0 7 3 7 7zM12 12c0-5 3-8 8-8 0 5-3 8-8 8z', photo: 'M4 7h4l2-3h4l2 3h4v13H4zM12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
     map: 'M9 4L3 7v13l6-3 6 3 6-3V4l-6 3zM9 4v13M15 7v13', box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
     todo: 'M4 5h16v14H4zM8 12l3 3 5-6', repeat: 'M5 11a7 7 0 0 1 12-4l2 2M19 4v5h-5M19 13a7 7 0 0 1-12 4l-2-2M5 20v-5h5', down: 'M6 9l6 6 6-6', grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
-    fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', go: 'M8 16l9-9M9.5 7H17v7.5', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
+    fold: 'M4 5h16v14H4zM9.5 5v14', bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', left: 'M14 6l-6 6 6 6', right: 'M10 6l6 6-6 6', up: 'M12 19V5M6 11l6-6 6 6', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', enter: 'M19 5v8H6M10.5 8.5L6 13l4.5 4.5', go: 'M8 16l9-9M9.5 7H17v7.5', out: 'M10 4H5v16h5M15 8l4 4-4 4M19 12H9',
   };
   const icon = name => svg('svg', { class: 'ic', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS[name] || ICONS.leaf }));
 
@@ -54,6 +54,11 @@ const FR_UI = (() => {
   const field = (label, input) => el(input.matches('input,select,textarea') ? 'label' : 'div', { class: 'field' }, el('span', null, label), input);
   // select('직책', [['값','글자'], …], 지금 값, 바뀌면)
   const select = (label, opts, cur, onchange) => { const s = el('select', { 'aria-label': label, onchange: onchange && (() => onchange(s.value)) }, opts.map(([v, t]) => el('option', { value: v }, t))); s.value = cur; if (s.selectedIndex < 0) s.selectedIndex = 0; return s; };
+  // 한 줄에서 하나 고르기: seg('반복', [['', '반복 없음'], ['d', '매일']], 지금 값, 바뀌면) → .read() · .put(값)
+  function seg(label, opts, cur, onchange) {
+    const L = opts.map(([v, t]) => el('button', { type: 'button', onclick: () => { box.put(v); if (onchange) onchange(v); } }, t)), box = el('div', { class: 'seg', role: 'group', 'aria-label': label }, L);
+    box.put = v => { cur = v; L.forEach((b, i) => b.setAttribute('aria-pressed', String(opts[i][0] === v))); }; box.read = box.now = () => cur; box.put(cur); return box;
+  }
   // 요일 고르기: days('근무 요일', '12345', 바뀌면) → .read() = '12345' (일요일 0)
   function days(label, cur, onchange) {
     const W = [1, 2, 3, 4, 5, 6, 0], name = w => '일월화수목금토'[w], L = W.map(w => el('input', { type: 'checkbox', value: String(w), checked: cur.includes(w), 'aria-label': name(w), onchange: () => onchange && onchange(box.read()) }));
@@ -301,5 +306,5 @@ const FR_UI = (() => {
     const url = URL.createObjectURL(blob), a = el('a', { href: url, download: file.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60e3);
   }
 
-  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
+  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, seg, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
 })();

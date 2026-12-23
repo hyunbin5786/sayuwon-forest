@@ -243,12 +243,18 @@ p.ot{margin:var(--sp-2) 0 0;color:var(--extra);font-size:var(--fs-s);font-weight
 .btn.grip{width:28px;border-color:transparent;background:none;cursor:grab;touch-action:none} .grip .ic{stroke-width:2.6}
 .dragging{position:relative;z-index:1;border-radius:var(--r-m);background:var(--soft)!important;box-shadow:var(--shadow-l)}
 
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:var(--r-m);background:var(--bg)} .seg button{min-height:28px;padding:0 var(--sp-2);border:0;border-radius:var(--r-s);background:none;color:var(--muted);font:inherit;font-size:var(--fs-s);white-space:nowrap;cursor:pointer} .seg button:hover{color:var(--ink)} .seg button[aria-pressed=true]{background:var(--main);color:var(--white);font-weight:700}
 .namepop{display:grid;grid-template-columns:minmax(0,180px) auto;gap:var(--sp-2)} .namepop .error{grid-column:1/-1;margin:0}
 .grow textarea{display:block;height:var(--tap-s);min-height:var(--tap-s);padding-block:6px;line-height:1.5;resize:none;overflow:hidden}
 .more{min-height:28px;padding:0 var(--sp-2);border:0;background:none;color:var(--main-d);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer} .more:hover{text-decoration:underline}
 
 /* ===== 나의 할일 ===== */
-.add{display:flex;flex-wrap:wrap;gap:var(--sp-2);padding:var(--sp-3)} .add>input:first-child{flex:1 1 260px;width:auto} .add .date{flex:0 0 168px;width:168px} .add select{flex:0 1 150px;width:auto} .add .people{flex:0 1 auto;max-width:220px} .add .error{flex:1 0 100%;margin:0}
+/* 새 할 일 상자: 사유원 운영 시스템의 나의 할일과 같은 모양 (높이는 사유원처럼 얇게 · 휴대폰은 그대로) */
+.add{--tap:var(--tap-s);display:grid;gap:var(--sp-2);padding:var(--sp-3)} .add input,.add select{font-size:var(--fs-m)!important} .add .error{margin:0}
+.add .top{display:flex;gap:var(--sp-3)} .add .top select{flex:0 1 auto;width:auto;max-width:150px} .add .top>input{flex:1 1 0} .add .top .btn{color:var(--ink)} .add .top .ic{stroke-width:2.4}
+.how{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2)} .more-in select{width:auto}
+.due{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--fs-s)} .due .date{width:150px}
+.how .days label{flex:none;width:32px} .how .days span{border-radius:var(--r-s);font-size:var(--fs-s)} .how .days input:checked+span{background:var(--main);color:var(--white)}
 .picks{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);margin:var(--sp-4) 0 var(--sp-3)} .tabs{display:contents}
 .pick{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:100%;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-full);background:var(--card);color:var(--ink);font:inherit;cursor:pointer} .pick:hover{border-color:var(--main)}
 .pick[aria-pressed=true]{background:var(--soft);border-color:transparent;color:var(--main-d);font-weight:600} .pick small{font-size:var(--fs-s);font-weight:400} .pick:not([aria-pressed=true]) small{color:var(--muted)} .pick.new{border-style:dashed;color:var(--main-d)} .pick .ic{width:17px;height:17px}
@@ -271,7 +277,7 @@ input.flat:not([type=checkbox]),select.flat,.btn.flat{border-color:transparent;b
   .todo .line{flex-wrap:wrap} .meta{order:1;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:0 var(--sp-1);padding-left:66px} .meta .flat{width:auto;max-width:150px;min-height:36px;height:36px} .meta .date{width:128px;flex:none}
 }
 @media (max-width:700px){
-  .add>input:first-child{flex:1 0 100%} .add .date{flex:1 1 130px;width:auto} .add select,.add .people{flex:1 1 90px}
+  .add{--tap:42px} .add input,.add select{font-size:var(--fs-input)!important} .add .top{gap:var(--sp-2)} .add .top select{max-width:112px;padding:0 var(--sp-2)} .how .seg{flex:1 1 100%} .how .seg button{flex:1 1 auto;padding:0 var(--sp-1);min-height:32px}
   .todo{padding:var(--sp-1)} .meta{padding-left:var(--sp-2)} .inside{padding:0 var(--sp-2) var(--sp-2)} .inside:not(.bare){grid-template-columns:minmax(0,1fr)} .inside textarea,.inside .plus,.subs input.flat{font-size:var(--fs-input)}
 }
 
