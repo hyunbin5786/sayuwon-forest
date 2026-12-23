@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS work_months (ym TEXT PRIMARY KEY, made TEXT NOT NULL,
 CREATE TABLE IF NOT EXISTS work_days (day TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '', hol INTEGER NOT NULL DEFAULT 0, updated TEXT NOT NULL DEFAULT '');
 
 -- 사람이 고친 하루. pos_id 가 비면 휴무 · leave = 휴가 종류 · auto = 1 이면 쓰지 않고 등록된 대로
-CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, member_id));
+CREATE TABLE IF NOT EXISTS work_entries (day TEXT NOT NULL, member_id TEXT NOT NULL, pos_id TEXT NOT NULL DEFAULT '', t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', leave TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, extra INTEGER NOT NULL DEFAULT 0, memo TEXT NOT NULL DEFAULT '', PRIMARY KEY (day, member_id));
 
 -- 등록된 값의 이력: 그 날(day)부터 쓰는 값. id = 멤버 또는 'pos'(저절로 들어갈 구분)
 CREATE TABLE IF NOT EXISTS work_rules (id TEXT NOT NULL, day TEXT NOT NULL, t_in TEXT NOT NULL DEFAULT '', t_out TEXT NOT NULL DEFAULT '', days TEXT NOT NULL DEFAULT '', hol_work INTEGER NOT NULL DEFAULT 0, pos_id TEXT NOT NULL DEFAULT '', PRIMARY KEY (id, day));
