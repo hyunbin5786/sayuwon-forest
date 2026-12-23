@@ -83,7 +83,7 @@
 
   // ---------- 그리기 ----------
   const chip = (d, m) => {
-    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장', ex = extraOf(e) > 0 && `초과 ${hours(extraOf(e))}`, same = ex && e.t_in === e.base.slice(0, 5);   // 색은 직책으로만 (권한과 상관없음)
+    const e = cell(d, m), t = `${e.t_in}~${e.t_out}`, tm = !isOff(e) && t !== (e.base || `${m.t_in}~${m.t_out}`) ? t : '', can = !m.deleted, lead = m.job === '팀장', ex = extraOf(e) > 0 && `초과 ${hours(extraOf(e))}`, same = ex && e.t_in === e.base.slice(0, 5);   // 색은 근무 · 휴무와 직책으로만 (권한과 상관없음). lv · ot 는 색이 없는 표시
     const b = el('button', { class: 'chip' + (isOff(e) ? ' off' : '') + (e.leave ? ' lv' : '') + (extraOf(e) ? ' ot' : '') + (lead ? ' lead' : ''), type: 'button', 'data-key': d + m.id, disabled: !can, draggable: can && !PHONE.matches ? 'true' : null, title: [m.name, lead && '팀장', !isOff(e) && t, ex, e.memo && `· ${e.memo}`].filter(Boolean).join(' '), onclick: () => editCell(d, m) }, m.name, (e.leave || tm || ex) && el('small', null, [e.leave, !same && tm, ex].filter(Boolean).join(' ')));
     b.addEventListener('dragstart', ev => { ev.dataTransfer.setData('text/plain', JSON.stringify([d, m.id])); ev.dataTransfer.effectAllowed = 'move'; });
     return b;

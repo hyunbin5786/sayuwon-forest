@@ -142,8 +142,10 @@ dialog.big{width:min(var(--w-big),calc(100vw - 2*var(--sp-4)))}
 dialog::backdrop{background:var(--shade)}
 .ask{margin-top:var(--sp-1);color:var(--muted)}
 .acts{position:sticky;bottom:0;z-index:1;display:flex;justify-content:flex-end;gap:var(--sp-2);margin-top:var(--sp-3);padding:var(--sp-3) 0 var(--sp-5);background:var(--card)}   /* 창이 길어도 단추 줄은 늘 창 아래에 */
-.acts .left{margin-right:auto} .acts .btn{position:relative}
-.dot{position:absolute;top:50%;right:5px;width:7px;height:7px;margin-top:-3px;border-radius:var(--r-full);background:var(--dot)}   /* 글자 바로 뒤 · 켜지고 꺼져도 단추 폭이 그대로 */
+.acts .left{margin-right:auto}
+/* 저장 단추(FR.saveBtn): 점이 없으면 점의 자리(점 + 사이 = 2 × --sp-2)를 양쪽 여백에 반씩 나눔 → 점이 켜지고 꺼져도 폭이 그대로이고 양쪽 여백이 늘 같음 */
+.btn.save{padding:0 calc(var(--sp-4) + var(--sp-2))} .btn.save:has(.dot:not([hidden])){padding:0 var(--sp-4)}
+.dot{flex:none;width:var(--sp-2);height:var(--sp-2);border-radius:var(--r-full);background:var(--dot)}
 .toast{position:fixed;left:50%;bottom:var(--sp-6);transform:translateX(-50%);max-width:calc(100vw - 2*var(--sp-4));padding:var(--sp-2) var(--sp-4);border-radius:var(--r-m);background:var(--main-d);color:var(--white);font-size:var(--fs-s);z-index:5;pointer-events:none}
 
 /* ===== 첫 화면 · 로그인 ===== */
@@ -183,15 +185,14 @@ dialog::backdrop{background:var(--shade)}
 .today .num{border-radius:var(--r-full);background:var(--main);color:var(--white)}
 .week tbody td{height:30px}
 .week td.over{outline:2px dashed var(--main);outline-offset:-2px;border-radius:var(--r-s);background:var(--soft)}
+/* 이름표의 색은 근무 = 초록(팀장은 짙게) · 휴무(.off) = 흰 바탕, 이 둘뿐. 사유(.lv) · 초과(.ot)는 글자로만 구별하고 색을 주지 않음 */
 .chip{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--sp-1);max-width:100%;margin:1px;padding:1px var(--sp-2);border:1px solid transparent;border-radius:var(--r-s);background:var(--soft);color:var(--main-d);font:inherit;font-size:var(--fs-s);font-weight:500;text-align:left;cursor:pointer}
 .chip:hover{border-color:currentColor}
 .chip[draggable=true]{cursor:grab}
 .chip.off{background:none;color:var(--muted);font-weight:400}
-.chip.lv{background:var(--wait-s);color:var(--wait);font-weight:500}
-.chip.lead:not(.off,.lv){background:var(--main);color:var(--white)} .chip.lead:not(.off,.lv):hover{background:var(--main-d)}   /* 팀장 (휴가 · 출장은 팀원과 같은 노랑) */
-.chip.ot:not(.off),.chip.ot:not(.off):hover{background:var(--extra-s);color:var(--extra)} .chip.ot.lead{font-weight:700}   /* 초과 근무 */
-p.ot{margin:var(--sp-2) 0 0;color:var(--extra);font-size:var(--fs-s);font-weight:600}
-.chip.lead.off:not(.lv){color:var(--main-d);font-weight:700}
+.chip.lead:not(.off){background:var(--main);color:var(--white)} .chip.lead:not(.off):hover{background:var(--main-d)}   /* 팀장 */
+p.ot{margin:var(--sp-2) 0 0;color:var(--main-d);font-size:var(--fs-s);font-weight:600}
+.chip.lead.off{color:var(--main-d);font-weight:700}
 .chip small{font-size:inherit;font-weight:400}
 .chip:disabled{border-color:transparent;cursor:default}
 @media (max-width:1199px){ .week th:first-child{width:56px} .week .chip{padding:1px 5px} .week .chip small{letter-spacing:-.04em} }   /* 좁은 창에서 시각이 두 줄로 잘리지 않게 */
