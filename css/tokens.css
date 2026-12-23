@@ -40,6 +40,7 @@
   --frame:5px;           /* 테스트 사이트 테두리 */
   --tap:42px;            /* 단추 · 칸 높이 */
   --w-side-open:212px; --w-side-fold:66px; --w-side:var(--w-side-open); --w-page:1400px; --w-box:380px; --w-big:640px;
+  --h-who:60px;          /* 왼쪽 메뉴 맨 아래의 이름 · 로그아웃 줄 */
   --h-head:56px;         /* 휴대폰 머리줄 */
   --h-hero:210px; --h-list:200px;        /* 상자 안에 넣은 열 제목 고정 표의 높이 */
   --shadow-l:0 14px 40px rgba(30,45,35,.2);

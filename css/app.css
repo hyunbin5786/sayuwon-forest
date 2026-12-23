@@ -23,12 +23,14 @@ a{color:inherit}
 .nav a:hover,.nav a[aria-current]{background:var(--side-on);color:var(--white)}
 .nav a[aria-current]{font-weight:700}
 .nav a:focus-visible{outline-offset:-2px}
-.who{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-3) 0 0 var(--sp-3);font-size:var(--fs-s)}
-.who span{flex:1;min-width:0}
+.who{flex:none;display:flex;align-items:center;gap:var(--sp-2);height:var(--h-who);margin:0 calc(-1*var(--sp-3));padding:0 var(--sp-3) 0 var(--sp-5);background:var(--side-tree-3)}   /* 숲 그림의 땅처럼 이어짐 */
+.who>span{flex:1;min-width:0;color:var(--white);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .side .btn,.side .btn.icon{border-color:transparent;background:var(--side-on);color:var(--white)}
+.side .btn.out{flex:none;gap:6px;min-height:36px;padding:0 var(--sp-3);border-color:var(--side-on);border-radius:var(--r-full);background:transparent;color:var(--side-ink);font-size:var(--fs-s)} .side .out .ic{width:16px;height:16px}
+.side .btn.out:hover{border-color:var(--side-ink);background:var(--side-ink);color:var(--main-d)}
 .side .home{display:none}
 .side .art{position:relative;flex:1 1 0;min-height:0;margin:var(--sp-3) calc(-1*var(--sp-3)) 0;overflow:hidden;pointer-events:none;-webkit-mask:linear-gradient(transparent,black 48px);mask:linear-gradient(transparent,black 48px)}
-.side .art svg{position:absolute;left:0;bottom:0;width:var(--w-side-open)}
+.side .art svg{position:absolute;left:0;bottom:-10px;width:var(--w-side-open)}
 .side .t1{fill:var(--side-tree-1)} .side .t2{fill:var(--side-tree-2)} .side .t3{fill:var(--side-tree-3)}
 .page{max-width:var(--w-page);margin:0 auto;padding:var(--sp-5) var(--sp-5) var(--sp-6)}
 @media (min-width:900px){
@@ -37,8 +39,10 @@ a{color:inherit}
   /* 접은 메뉴: 그림만 남김. 본문은 그만큼 넓어짐 */
   .folded{--w-side:var(--w-side-fold)}
   .folded .brand{justify-content:center;padding:0 0 var(--sp-2)} .folded .brand span,.folded .nav span,.folded .who span{display:none}
+  .folded .who{justify-content:center;padding:0} .folded .side .btn.out{width:36px;padding:0}
+  body:not(.guest):has(.who) .site-name{bottom:calc(var(--h-who) + var(--sp-2))}   /* 테스트 이름표가 이름 · 로그아웃을 덮지 않게 */
   .folded .side .btn.fold{position:static;flex:none;width:auto;min-height:var(--tap);margin-bottom:3px}
-  .folded .nav a{justify-content:center;padding:0} .folded .who{padding-left:0}
+  .folded .nav a{justify-content:center;padding:0}
   .folded .site-name{left:50%;left:calc(var(--w-side)/2);transform:translateX(-50%);padding:var(--sp-3) var(--sp-1);writing-mode:vertical-rl}   /* 테스트 이름표가 본문을 덮지 않게 세로로 */
 }
 @media (max-width:899px){
@@ -47,9 +51,9 @@ a{color:inherit}
   .brand{margin-right:auto;min-height:var(--tap);padding:0}
   .nav,.side .btn.fold{display:none}
   .side .home{display:inline-flex}
-  .who{padding:0}
+  .who{height:auto;margin:0;padding:0;background:none} .who>span{font-size:var(--fs-s);font-weight:400} .side .btn.out{width:var(--tap);min-height:var(--tap);padding:0;border-color:transparent;border-radius:var(--r-m);background:var(--side-on);color:var(--white)} .side .out span{display:none} .side .out .ic{width:20px;height:20px}
   .side .art{position:absolute;z-index:0;inset:0 0 0 auto;width:220px;margin:0;-webkit-mask:linear-gradient(90deg,transparent,black 70%);mask:linear-gradient(90deg,transparent,black 70%)}
-  .side .art svg{width:100%}
+  .side .art svg{bottom:0;width:100%}
   .page{padding:var(--sp-4) var(--sp-4) var(--sp-6)}
 }
 @media (max-width:420px){ .has-user .home span,.has-user .who span{display:none} }

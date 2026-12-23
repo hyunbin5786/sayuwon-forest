@@ -131,12 +131,13 @@ const FR = (() => {
     const fold = FR_UI.iconBtn('fold', '', () => { store.set('fold', !store.get('fold')); setFold(); }); fold.classList.add('fold');
     const setFold = () => { const on = !!store.get('fold') && items.length > 0; document.body.classList.toggle('folded', on); fold.title = on ? '메뉴 펴기' : '메뉴 접기'; fold.setAttribute('aria-label', fold.title); fold.setAttribute('aria-expanded', String(!on)); };
     setFold();
+    const bye = FR_UI.btn([icon('out'), el('span', null, '로그아웃')], out, 'out'); bye.title = '로그아웃'; bye.setAttribute('aria-label', '로그아웃');   // 접은 메뉴 · 휴대폰에서는 그림만 보임
     document.body.prepend(el('header', { class: 'side' + (user ? ' has-user' : '') }, el('a', { class: 'brand', href: 'index.html', 'aria-label': '산림생태복원 첫 화면' }, art.logo(), el('span', null, '산림생태복원')),
       items.length > 0 && fold,
       items.length > 0 && el('nav', { class: 'nav', 'aria-label': '메뉴' }, [{ name: '첫 화면', href: 'index.html', icon: 'home' }, ...items].map(m => el('a', { href: m.href, title: m.name, 'aria-label': m.name, 'aria-current': m.href === here ? 'page' : null }, icon(m.icon), el('span', null, m.name)))),
       here !== 'index.html' && el('a', { class: 'btn home', href: 'index.html', 'aria-label': '첫 화면' }, icon('home'), el('span', null, '첫 화면')),
-      user && el('div', { class: 'who' }, el('span', null, user.name), FR_UI.iconBtn('out', '로그아웃', out)),
-      el('div', { class: 'art' }, art.side())));
+      el('div', { class: 'art' }, art.side()),
+      user && el('div', { class: 'who' }, el('span', { title: user.name }, user.name), bye)));   // 늘 메뉴의 맨 아래
   }
 
   // 화면 시작: 로그인을 서버에 확인한 뒤에만 그림. opt.admin = 관리자만 · opt.staff = 직원만 (관리자 계정은 못 엶) · opt.guest = 로그인하지 않았을 때 그릴 것 (첫 화면만) · opt.test = 배포 사이트에서는 열리지 않음 · opt.open = 로그인 없이 (자료가 없는 견본만)
