@@ -17,7 +17,7 @@ a{color:inherit}
 .side a{text-decoration:none}
 .side :focus-visible{outline-color:var(--white)}
 .brand{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3) var(--sp-5);color:var(--white);font-size:var(--fs-l);font-weight:700}
-.brand svg{flex:none;width:26px;height:26px;fill:var(--side-logo)}
+.brand svg,.unfold svg{flex:none;width:var(--logo);height:var(--logo);fill:var(--side-logo)}
 .nav{display:grid;gap:3px;flex:0 1 auto;min-height:0;overflow-y:auto}
 .nav a{display:flex;align-items:center;gap:var(--sp-3);min-height:var(--tap);padding:0 var(--sp-3);border-radius:var(--r-m)}
 .nav a:hover,.nav a[aria-current]{background:var(--side-on);color:var(--white)}
@@ -36,14 +36,13 @@ a{color:inherit}
 @media (min-width:900px){
   body{padding-left:var(--w-side)}
   .side .btn.fold{position:absolute;top:18px;right:var(--sp-2);width:36px;min-height:36px;background:transparent;color:var(--side-ink)} .side .btn.fold:hover{background:var(--side-on);color:var(--white)}
-  /* 접은 메뉴: 그림만 남김. 본문은 그만큼 넓어짐 */
+  .brand{height:calc(var(--logo) + var(--sp-5))}
+  /* 접은 메뉴: 그림만 남김. 본문은 그만큼 넓어짐. 나무와 메뉴 그림은 펼쳤을 때와 같은 자리에 있어야 함 (여백을 바꾸면 양쪽을 함께) */
   .folded{--w-side:var(--w-side-fold)}
-  .folded .brand,.folded .side .btn.fold{display:none} .folded .side .unfold{display:flex;flex:none;margin-bottom:var(--sp-2);padding:0;background:transparent} .folded .side .unfold:hover{background:var(--side-on)}   /* 나무를 누르면 펴짐 */
-  .unfold svg{width:26px;height:26px;fill:var(--side-logo)}
+  .folded .brand,.folded .side .btn.fold{display:none} .folded .side .unfold{--out:calc((var(--tap) - var(--logo))/2);display:flex;flex:none;width:var(--tap);height:var(--tap);min-height:0;margin:calc(-1*var(--out)) 0 calc(var(--sp-5) - var(--out)) calc(var(--sp-3) - var(--out));padding:0;border:0;background:transparent} .folded .side .unfold:hover{background:var(--side-on)}   /* 나무를 누르면 펴짐 */
   .folded .nav span,.folded .who span{display:none}
   .folded .who{justify-content:center;padding:0} .folded .side .btn.out{width:36px;padding:0}
   body:not(.guest):has(.who) .site-name{bottom:calc(var(--h-who) + var(--sp-2))}   /* 테스트 이름표가 이름 · 로그아웃을 덮지 않게 */
-  .folded .nav a{justify-content:center;padding:0}
   .folded .site-name{left:50%;left:calc(var(--w-side)/2);transform:translateX(-50%);padding:var(--sp-3) var(--sp-1);writing-mode:vertical-rl}   /* 테스트 이름표가 본문을 덮지 않게 세로로 */
 }
 @media (max-width:899px){
