@@ -106,6 +106,33 @@ const FR = (() => {
     const d = dialog(title, form(null, [list, FR_UI.btn([icon('plus'), title], () => add(null).focus(), 'wide'), acts('저장')], async () => { await save(read(), del); d.close(); }, { state: () => JSON.stringify(read()) }));
   }
 
+  // 이름 하나를 그 자리에서 더하기: addName(누른 단추나 칸, '새 구분', async 이름 => 더함). 칸 아래에 이름 칸이 뜸 · Enter 나 「추가」. 안 되면 까닭을 그 아래에 보이고 적은 글자는 그대로
+  let naming = null;
+  function addName(anchor, label, save) {
+    if (naming && naming.anchor === anchor) return naming.input.focus();
+    let wait = false; const err = el('p', { class: 'error', role: 'alert', hidden: true });
+    const go = async () => {
+      const v = input.value.trim(); if (!v) return input.focus(); if (wait) return; wait = true; err.hidden = true;
+      try { await save(v); const mine = box.contains(document.activeElement) || document.activeElement === document.body; close(); if (mine) anchor.focus({ preventScroll: true }); }
+      catch (e) { if (!e.code) console.error(e); err.textContent = message(e); err.hidden = false; if (box.isConnected) input.focus(); else FR_UI.toast(message(e)); }
+      finally { wait = false; }
+    };
+    const input = el('input', { maxlength: 30, autocomplete: 'off', enterkeyhint: 'done', placeholder: label, 'aria-label': `${label} 이름`, onkeydown: e => { if (e.key !== 'Enter') return; e.preventDefault(); if (!e.isComposing) go(); } });
+    const box = el('div', { class: 'namepop' }, input, FR_UI.btn('추가', go), err), me = { anchor, input };
+    const close = FR_UI.pop(anchor, box, () => { if (naming === me) naming = null; }); naming = me; input.focus({ preventScroll: true });
+  }
+  // 목록에서 하나 고르기 · 맨 아래에서 새로 만들기: pickNew('구분', '구분 없음', 고른 id => …, async 이름 => 새 id) → .put([{ id, name }], 지금 id) · .read()
+  function pickNew(label, none, onchange, make) {
+    let cur = '', last = ''; const NEW = '+';
+    const set = v => { s.value = v; if (s.selectedIndex < 0) s.value = ''; cur = s.value; s.classList.toggle('none', !cur); };
+    const s = el('select', { 'aria-label': label, onchange: () => {
+      if (s.value !== NEW) { set(s.value); return onchange(cur); }
+      s.value = cur; addName(s, `새 ${label}`, async name => { const id = await make(name); set(id); await onchange(id); });
+    } });
+    s.put = (L, v) => { const k = JSON.stringify(L.map(x => [x.id, x.name])); if (k !== last) { last = k; s.replaceChildren(el('option', { value: '' }, none), ...L.map(x => el('option', { value: x.id }, x.name)), el('option', { value: NEW }, `+ 새 ${label}`)); } set(v); };
+    s.read = () => cur; return s;
+  }
+
   // 삭제된 것을 보고 되살리는 창: trashList('삭제된 할 일', [{ id, name, deleted, deleted_by }], async 한 줄 => 되살림). 안 되면 까닭을 창 안에 보이고 줄은 그대로
   function trashList(title, items, restore) {
     let L = items; const box = el('div'), at = iso => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(5, 16).replace('-', '/').replace('T', ' ');
@@ -163,5 +190,5 @@ const FR = (() => {
     async function show(box, who) { try { await draw(box, who); } catch (e) { if (!e.code) console.error(e); box.replaceChildren(error(message(e))); } }
   }
 
-  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, trashList, passFields, message, start });
+  return Object.freeze({ ...FR_UI, menuOf, SITE, store, send, call, keepLogin, form, confirm, listEdit, addName, pickNew, trashList, passFields, message, start });
 })();

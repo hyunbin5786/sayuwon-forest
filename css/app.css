@@ -243,11 +243,15 @@ p.ot{margin:var(--sp-2) 0 0;color:var(--extra);font-size:var(--fs-s);font-weight
 .btn.grip{width:28px;border-color:transparent;background:none;cursor:grab;touch-action:none} .grip .ic{stroke-width:2.6}
 .dragging{position:relative;z-index:1;border-radius:var(--r-m);background:var(--soft)!important;box-shadow:var(--shadow-l)}
 
+.namepop{display:grid;grid-template-columns:minmax(0,180px) auto;gap:var(--sp-2)} .namepop .error{grid-column:1/-1;margin:0}
+.grow textarea{display:block;height:var(--tap-s);min-height:var(--tap-s);padding-block:6px;line-height:1.5;resize:none;overflow:hidden}
+.more{min-height:28px;padding:0 var(--sp-2);border:0;background:none;color:var(--main-d);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer} .more:hover{text-decoration:underline}
+
 /* ===== 나의 할일 ===== */
-.add{display:flex;flex-wrap:wrap;gap:var(--sp-2);padding:var(--sp-3)} .add>input:first-child{flex:1 1 260px;width:auto} .add .date{flex:0 0 168px;width:168px} .add .people{flex:0 1 auto;max-width:220px} .add .error{flex:1 0 100%;margin:0}
-.picks{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);margin:var(--sp-4) 0 var(--sp-3)}
+.add{display:flex;flex-wrap:wrap;gap:var(--sp-2);padding:var(--sp-3)} .add>input:first-child{flex:1 1 260px;width:auto} .add .date{flex:0 0 168px;width:168px} .add select{flex:0 1 150px;width:auto} .add .people{flex:0 1 auto;max-width:220px} .add .error{flex:1 0 100%;margin:0}
+.picks{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);margin:var(--sp-4) 0 var(--sp-3)} .tabs{display:contents}
 .pick{display:inline-flex;align-items:center;gap:6px;min-height:36px;max-width:100%;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-full);background:var(--card);color:var(--ink);font:inherit;cursor:pointer} .pick:hover{border-color:var(--main)}
-.pick[aria-pressed=true]{background:var(--soft);border-color:transparent;color:var(--main-d);font-weight:600} .pick small{font-size:var(--fs-s);font-weight:400} .pick:not([aria-pressed=true]) small{color:var(--muted)}
+.pick[aria-pressed=true]{background:var(--soft);border-color:transparent;color:var(--main-d);font-weight:600} .pick small{font-size:var(--fs-s);font-weight:400} .pick:not([aria-pressed=true]) small{color:var(--muted)} .pick.new{border-style:dashed;color:var(--main-d)} .pick .ic{width:17px;height:17px}
 .todos,.subs{margin:0;padding:0;list-style:none} .todobox>*{border:1px solid var(--line);border-radius:var(--r-l);background:var(--card)} .dones{padding:var(--sp-1) var(--sp-4)}
 .todo{padding:var(--sp-1) var(--sp-2)} .todo+.todo{border-top:1px solid var(--line)} .todo:first-child{border-radius:var(--r-l) var(--r-l) 0 0}
 .todo.now,.what.now{border-radius:var(--r-m);background:var(--soft)}
@@ -256,18 +260,19 @@ p.ot{margin:var(--sp-2) 0 0;color:var(--extra);font-size:var(--fs-s);font-weight
 .what{flex:1;min-width:0} .what small{display:block}
 input.flat:not([type=checkbox]),select.flat,.btn.flat{border-color:transparent;background:transparent} input.flat:not([type=checkbox]):hover:enabled,select.flat:hover,.btn.flat:hover{border-color:var(--line)} input.flat:not([type=checkbox]):focus{background:var(--white)}
 .todo .nm{height:36px;padding:0 var(--sp-2);font-weight:600} input.flat.off{color:var(--muted);text-decoration:line-through}
-.note{display:block;max-width:100%;margin:-4px 0 4px;padding:0 var(--sp-2);border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-s);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-.meta{display:grid;grid-template-columns:78px 146px 104px 110px 104px var(--tap);align-items:center;gap:var(--sp-1)} .meta>*{grid-row:1} .meta .when{grid-column:1} .meta .date{grid-column:2} .meta .btn:not(.people,.icon){grid-column:3} .meta .people{grid-column:4} .meta select{grid-column:5} .meta .icon{grid-column:6}
+.note{display:block;max-width:100%;margin:-4px 0 4px;padding:0 var(--sp-2);border:0;background:none;color:var(--muted);font:inherit;font-size:var(--fs-s);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta{display:grid;grid-template-columns:78px 146px 104px 110px 118px;align-items:center;gap:var(--sp-1)} .meta>*{grid-row:1} .meta .when{grid-column:1} .meta .date{grid-column:2} .meta>.btn:not(.people){grid-column:3} .meta .people{grid-column:4} .meta select{grid-column:5}
 .meta .flat{width:100%;padding:0 6px;font-size:var(--fs-s)!important;gap:var(--sp-1)} .meta .btn.flat{justify-content:flex-start;font-weight:400} .meta .btn span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .meta .none{color:var(--muted)} .meta .ic{width:17px;height:17px} .meta .date:disabled{color:var(--ink);opacity:1;-webkit-text-fill-color:currentColor}
-.todo .btn.icon:not(.grip){border-color:transparent;background:none} .todo .btn.icon:not(.grip):hover{border-color:var(--line)} .btn.up .ic{transform:rotate(180deg)}
-.inside{padding:0 var(--sp-3) var(--sp-3) 70px} .inside .field{margin-top:var(--sp-2)} .inside textarea{min-height:72px;resize:none;overflow:hidden}
-.subs li{display:flex;align-items:center;gap:var(--sp-1)} .subs input.flat{height:38px;padding:0 var(--sp-2)} .subs small{flex:none} .skip{margin-top:var(--sp-3)}
+.todo .btn.icon:not(.grip){border-color:transparent;background:none} .todo .btn.icon:not(.grip):hover{border-color:var(--line)}
+.inside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:var(--sp-1) var(--sp-3);padding:0 var(--sp-3) var(--sp-2) 70px} .inside textarea,.inside .plus{padding-inline:var(--sp-2);font-size:var(--fs-m)} .inside .plus{height:var(--tap-s);border-style:dashed} .inside ::placeholder{color:var(--muted);opacity:1}
+.subs li{display:flex;align-items:center;gap:var(--sp-1)} .subs input.flat{height:var(--tap-s);padding:0 var(--sp-2);font-size:var(--fs-m)} .subs small{flex:none} .subs .tick{height:var(--tap-s)} .subs .btn.icon{min-height:var(--tap-s)} .skip{justify-self:start;min-height:var(--tap-s);font-size:var(--fs-s)}
+@media (min-width:900px){ .inside{--tap-s:30px} .inside textarea{padding-block:3px} }   /* 컴퓨터: 할 일이 많아도 훑어보게 더 얇게 */
 @media (max-width:1199px){
-  .todo .line{flex-wrap:wrap} .meta{order:1;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:0 var(--sp-1);padding-left:66px} .meta .flat{width:auto;max-width:150px;min-height:36px;height:36px} .meta .date{width:128px;flex:none} .meta .icon{margin-left:auto;min-height:36px}
+  .todo .line{flex-wrap:wrap} .meta{order:1;flex:1 0 100%;display:flex;flex-wrap:wrap;gap:0 var(--sp-1);padding-left:66px} .meta .flat{width:auto;max-width:150px;min-height:36px;height:36px} .meta .date{width:128px;flex:none}
 }
 @media (max-width:700px){
-  .add>input:first-child{flex:1 0 100%} .add .date{flex:1 1 130px;width:auto} .add .people{flex:1 1 90px}
-  .todo{padding:var(--sp-1)} .meta{padding-left:var(--sp-2)} .inside{padding:0 var(--sp-2) var(--sp-3)}
+  .add>input:first-child{flex:1 0 100%} .add .date{flex:1 1 130px;width:auto} .add select,.add .people{flex:1 1 90px}
+  .todo{padding:var(--sp-1)} .meta{padding-left:var(--sp-2)} .inside{padding:0 var(--sp-2) var(--sp-2)} .inside:not(.bare){grid-template-columns:minmax(0,1fr)} .inside textarea,.inside .plus,.subs input.flat{font-size:var(--fs-input)}
 }
 
 /* 테스트 사이트 · 내 컴퓨터 표시: 화면 위에 얹기만 해서 자리를 차지하지 않고 누르는 것도 막지 않음 (배포 사이트에는 없음) */

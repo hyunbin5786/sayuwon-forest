@@ -153,6 +153,22 @@ const FR_UI = (() => {
     b.put = (m, v, who) => { if (open) return; L = m; ids = v; me = who || ''; draw(); }; b.read = b.now = () => ids; draw(); return b;
   }
 
+  // 글에 맞춰 높아지는 글 칸: grow(textarea, 3) → 상자. 3줄이 넘으면 3줄만 보이고 「더 보기」 로 펼침 · 칸에 들어가면 다 보임
+  //   화면에 넣은 뒤와 값 · 폭이 바뀐 뒤에 .fit() (바뀐 것이 없으면 아무것도 하지 않음 · 글꼴이 바뀌면 .fit(true)) · .open() = 펼침
+  function grow(t, lines) {
+    let wide = false, last = '';
+    const b = el('button', { class: 'more', type: 'button', onclick: () => { wide = !wide; fit(); } }), box = el('div', { class: 'grow' }, t, b);
+    function fit(force) {
+      const w = t.offsetWidth, k = `${w}|${wide}|${t.value}`; if (!w || (k === last && force !== true)) return; last = k;
+      box.style.height = box.offsetHeight + 'px'; t.style.height = 'auto';   // 재는 동안 페이지가 짧아져 스크롤이 튀지 않게
+      const s = getComputedStyle(t), full = t.scrollHeight + 2, pad = parseFloat(s.paddingBottom), cap = Math.ceil(parseFloat(s.lineHeight) * lines + parseFloat(s.paddingTop)) + 2, long = full > cap + pad + 2;   // 접으면 아래 여백을 빼서 다음 줄이 비치지 않게
+      t.style.height = (long && !wide ? cap : full) + 'px'; if (!wide) t.scrollTop = 0; box.style.height = '';
+      b.hidden = !long; b.textContent = wide ? '접기' : '더 보기'; b.setAttribute('aria-expanded', String(wide)); b.setAttribute('aria-label', `${t.getAttribute('aria-label') || '글'} ${b.textContent}`);
+    }
+    t.addEventListener('input', fit); t.addEventListener('focus', () => { wide = true; fit(); });
+    b.hidden = true; box.fit = fit; box.open = () => { wide = true; fit(); }; return box;
+  }
+
   // 상자를 품은 스크롤 상자 (없으면 null = 화면 전체)
   const scroller = n => { for (; n && n !== document.documentElement; n = n.parentElement) if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight) return n; return null; };
 
@@ -285,5 +301,5 @@ const FR_UI = (() => {
     const url = URL.createObjectURL(blob), a = el('a', { href: url, download: file.replace(/[\\/:*?"<>|]/g, ' ') + '.xlsx' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60e3);
   }
 
-  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
+  return { el, icon, art, btn, iconBtn, go, help, redraw, wait, field, select, days, phone, phoneText, pop, date, dateText, people, grip, sortable, grow, tag, bar, card, meter, stat, list, table, empty, error, hero, dialog, acts, toast, xlsx, xlDate, xlTime };
 })();

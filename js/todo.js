@@ -2,13 +2,15 @@
 //   줄(row)은 한 번 만들어 두고 값만 새로 맞춘다(sync) — 다시 그려도 적던 글자 · 열어 둔 곳 · 스크롤이 그대로
 (() => {
   const { el, btn, icon, iconBtn, tag, field, select, acts } = FR, W = '일월화수목금토';
-  let main, D, view, list, tabs, add, line = Promise.resolve(), busy = 0, openId = '', temp = '';   // temp = ?open= 으로 연 어제까지의 완료
-  const rows = new Map(), wide = new Set();   // 할 일 → 줄 · 펼쳐 둔 할 일
+  let main, D, view, list, tabs, add, seenW = 0, line = Promise.resolve(), busy = 0, openId = '', temp = '';   // temp = ?open= 으로 연 어제까지의 완료
+  const rows = new Map();   // 할 일 → 줄
 
   // ---------- 서버 ----------
   // 한 줄로 세워 보냄. 답에 새 목록이 함께 와서 그대로 맞춤
   const act = (action, data) => { busy++; const p = line.then(() => FR.call(action, { ...data, open: temp })).then(r => { D = r; sync(); return r; }).finally(() => { busy--; }); line = p.catch(() => {}); return p; };
   const run = async (action, data) => { try { return await act(action, data); } catch (e) { if (!e.code) console.error(e); FR.toast(FR.message(e)); act('todoGet').catch(() => {}); return null; } };
+  // 구분 하나 더하기 → 새 id. 먼저 새로 받아서, 다른 창에서 고친 구분을 예전 이름으로 되돌리지 않게 함
+  const addList = async name => { await act('todoGet'); const old = D.lists.map(g => g.id); await act('todoLists', { items: [...D.lists, { id: '', name }], del: [] }); return (D.lists.find(g => !old.includes(g.id)) || { id: '' }).id; };
   const nameOf = id => (D.members.find(m => m.id === id) || {}).name || '';
   const left = d => Math.round((Date.parse(d) - Date.parse(D.today)) / 864e5);
   const when = d => { if (!d) return null; const n = left(d); return n < 0 ? tag(`${-n}일 지남`, 'red') : n ? tag(`${n}일 남음`, '') : tag('오늘', 'wait'); };
@@ -25,12 +27,13 @@
         if (e.code !== 'changed') { FR.toast(FR.message(e)); return; }
         try { await act('todoGet'); } catch (_) { return; }
         const theirs = saved; let mineToo = false;
-        FR.confirm('그 사이 다른 사람이 고쳤습니다', '내 글로 저장', async () => { mineToo = true; await save(v, theirs); saved = v; draft = false; }, { text: theirs || '(비움)' }).addEventListener('close', () => { if (!mineToo) { draft = false; node.value = saved; } });
+        FR.confirm('그 사이 다른 사람이 고쳤습니다', '내 글로 저장', async () => { mineToo = true; await save(v, theirs); saved = v; draft = false; }, { text: theirs || '(비움)' }).addEventListener('close', () => { if (!mineToo) { draft = false; node.value = saved; node.dispatchEvent(new Event('input')); } });
       }
     };
     node.addEventListener('blur', () => { const v = node.value.trim(); if (v === saved) { draft = false; return; } if (!v && node.required) { node.value = saved; draft = false; return; } go(v, saved); });
     if (node.tagName === 'INPUT') node.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); node.blur(); } });
-    node.put = v => { const same = node.value === saved; saved = v; if (!draft && (same || document.activeElement !== node)) { if (node.value !== v) node.value = v; } };
+    node.put = v => { const same = node.value === saved; if (!draft && !same && node.value !== v && document.activeElement === node) return;   // 적는 중: 처음 본 값을 그대로 둬야 나갈 때 상대 글을 보여 주며 물음
+      saved = v; if (!draft && (same || document.activeElement !== node)) { if (node.value !== v) node.value = v; } };
     node.dirty = () => draft || node.value.trim() !== saved;
     return node;
   }
@@ -40,39 +43,37 @@
     let t; const say = s => `${t ? t.name : ''} ${s}`;
     const check = el('input', { type: 'checkbox', onchange: async () => { check.disabled = true; await run('todoDone', { id, day: t.repeat ? t.day : '' }); check.disabled = false; check.checked = false; } });
     const name = textBox(el('input', { class: 'flat nm', maxlength: 200, required: true, autocomplete: 'off', 'aria-label': '할 일' }), (v, was) => act('todoSet', { id, set: { name: v }, was: { name: was } }));
-    const note = el('button', { class: 'note', type: 'button', onclick: () => open(!wide.has(id)) }), state = el('span', { class: 'when' });
+    const note = el('small', { class: 'note' }), state = el('span', { class: 'when' });
     const date = FR.date('마감일', '', v => run('todoSet', { id, set: { due: v }, was: { due: t.due } }), { none: '마감일 없음' }); date.classList.add('flat');
     const again = el('button', { class: 'btn flat', type: 'button', onclick: () => repeatOpen(t) });
     const who = FR.people('담당', [], [], (ids, plus, minus) => run('todoPeople', { id, add: plus, del: minus })); who.classList.add('flat');
-    const mark = el('select', { class: 'flat', 'aria-label': '구분', onchange: () => run('todoList', { id, list: mark.value }) });
-    const more = iconBtn('down', '메모 · 세부 할 일', () => open(!wide.has(id)));
+    const mark = FR.pickNew('구분', '구분 없음', v => run('todoList', { id, list: v }), addList); mark.classList.add('flat');
     const grip = FR.grip('순서 바꾸기'), bin = iconBtn('bin', '빼기', () => FR.confirm(`「${t.name}」 을 뺄까요?`, '빼기', async () => { await act('todoDel', { id }); }, { warn: true, text: t.people.length > 1 || !t.mine ? '담당 모두의 목록에서 빠집니다.' : null }));
-    const memo = textBox(el('textarea', { maxlength: 5000, rows: 3, oninput: () => grow() }), (v, was) => act('todoSet', { id, set: { memo: v }, was: { memo: was } }));
-    const grow = () => { if (!memo.offsetWidth) return; memo.style.height = 'auto'; memo.style.height = memo.scrollHeight + 2 + 'px'; };
-    const subs = el('ul', { class: 'subs' }), subRows = new Map(), plus = el('input', { maxlength: 200, autocomplete: 'off', placeholder: '세부 할 일', 'aria-label': '세부 할 일 더하기', onkeydown: async e => {
-      if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); const v = plus.value.trim(); if (!v || plus.wait) return; plus.wait = true; if (await run('todoSub', { todo: id, name: v }) && plus.value.trim() === v) plus.value = ''; plus.wait = false; } });
+    const memo = textBox(el('textarea', { maxlength: 5000, rows: 1, placeholder: '메모', 'aria-label': '메모' }), (v, was) => act('todoSet', { id, set: { memo: v }, was: { memo: was } }));
+    const long = FR.grow(memo, 3);
+    const subs = el('ul', { class: 'subs' }), subRows = new Map(), plus = el('input', { class: 'plus', maxlength: 200, autocomplete: 'off', enterkeyhint: 'done', placeholder: '+ 세부 할 일', 'aria-label': '세부 할 일 더하기', onkeydown: async e => {
+      if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); const v = plus.value.trim(); if (!v) return; plus.value = '';   // 바로 비워서 이어 적을 수 있게 · 안 되면 적은 글자를 되돌려 놓음
+      if (!await run('todoSub', { todo: id, name: v })) plus.value = [v, plus.value].filter(Boolean).join(' '); } });
     const skip = btn('', () => run('todoSkip', { id }), 'skip');
-    const box = el('div', { class: 'inside' }, field('메모', memo), el('div', { class: 'field' }, el('span', null, '세부 할 일'), subs, plus), skip);
-    const li = el('li', { class: 'todo', 'data-id': id }, el('div', { class: 'line' }, grip, el('label', { class: 'tick' }, check), el('div', { class: 'what' }, name, note), el('div', { class: 'meta' }, state, date, again, who, mark, more), bin), box);
-    function open(on) { if (on) wide.add(id); else wide.delete(id); box.hidden = !on; more.setAttribute('aria-expanded', String(on)); more.classList.toggle('up', on); if (on) grow(); }
+    const box = el('div', { class: 'inside' }, el('div', null, subs, plus), long, skip);
+    const li = el('li', { class: 'todo', 'data-id': id }, el('div', { class: 'line' }, grip, el('label', { class: 'tick' }, check), el('div', { class: 'what' }, name, note), el('div', { class: 'meta' }, state, date, again, who, mark), bin), box);
     function subRow(sid) {
       let s; const c = el('input', { type: 'checkbox', onchange: () => run('todoSub', { todo: id, id: sid, on: c.checked, day: t.day }) });
       const n = textBox(el('input', { class: 'flat', maxlength: 200, required: true, autocomplete: 'off', 'aria-label': '세부 할 일' }), (v, was) => act('todoSub', { todo: id, id: sid, name: v, was })), by = el('small', { class: 'sub' });
       const node = el('li', null, el('label', { class: 'tick' }, c), n, by, iconBtn('bin', '세부 할 일 빼기', () => run('todoSub', { todo: id, id: sid, del: true })));
       return { node, n, put(x) { s = x; c.checked = s.done; c.setAttribute('aria-label', `${s.name} 끝냄`); n.put(s.name); n.classList.toggle('off', s.done); by.textContent = s.done && t.people.length > 1 ? s.who : ''; } };
     }
-    open(false);
     return {
-      li, name, open,
+      li, fit: long.fit, open: long.open,
       dirty: () => name.dirty() || memo.dirty() || !!plus.value.trim() || [...subRows.values()].some(s => s.n.dirty()),
       put(x) {
-        t = x; name.put(t.name); memo.put(t.memo); grow(); check.setAttribute('aria-label', say('끝냄'));
+        t = x; name.put(t.name); memo.put(t.memo); check.setAttribute('aria-label', say('끝냄'));
         state.replaceChildren(...[when(t.day)].filter(Boolean)); date.put(t.day); date.disabled = !!t.repeat; date.title = t.repeat ? '반복에서 바꿈' : '';
         again.replaceChildren(icon('repeat'), ...(t.repeat ? [el('span', null, repeatText(t.repeat))] : [])); again.title = t.repeat ? repeatText(t.repeat) : '반복'; again.setAttribute('aria-label', say(`반복 ${repeatText(t.repeat) || '없음'}`)); again.classList.toggle('none', !t.repeat);
         who.put(D.members, t.people, D.me);
-        mark.hidden = !t.mine || !D.lists.length; mark.replaceChildren(el('option', { value: '' }, '구분 없음'), ...D.lists.map(g => el('option', { value: g.id }, g.name))); mark.value = t.list; mark.classList.toggle('none', !t.list);
-        const n = t.subs.filter(s => s.done).length, bits = [t.made_by !== D.me && nameOf(t.made_by) && `${nameOf(t.made_by)} 맡김`, t.more > 0 && `못 한 지난 날 ${t.more}일 더`, t.subs.length && `세부 ${n}/${t.subs.length}`, t.memo.split('\n')[0]].filter(Boolean);
-        note.hidden = !bits.length; note.textContent = bits.join(' · ');
+        mark.hidden = !t.mine; mark.put(D.lists, t.list);
+        const n = t.subs.filter(s => s.done).length, bits = [t.made_by !== D.me && nameOf(t.made_by) && `${nameOf(t.made_by)} 맡김`, t.more > 0 && `못 한 지난 날 ${t.more}일 더`, t.subs.length && `세부 ${n}/${t.subs.length}`].filter(Boolean);
+        note.hidden = !bits.length; note.textContent = bits.join(' · '); box.classList.toggle('bare', !t.memo && !t.subs.length);
         skip.hidden = !(t.repeat && left(t.day) < 0 || t.more); skip.textContent = '못 한 지난 날 넘기기';
         for (const [k, r] of subRows) if (!t.subs.some(s => s.id === k)) { r.node.remove(); subRows.delete(k); }
         for (const s of t.subs) { if (!subRows.has(s.id)) { const r = subRow(s.id); subRows.set(s.id, r); subs.append(r.node); } subRows.get(s.id).put(s); }
@@ -102,7 +103,9 @@
     [...ul.children].forEach(n => { if (!nodes.includes(n) && !(n.contains(at) && rows.get(n.dataset.id)?.dirty())) n.remove(); });
     if ([...ul.children].filter(n => nodes.includes(n)).some((n, i) => n !== nodes[i]) || nodes.some(n => n.parentNode !== ul)) nodes.forEach((n, i) => { if (n !== keep) ul.insertBefore(n, i < k ? keep : null); });
     for (const t of L) rows.get(t.id).put(t);
+    fitAll();
   }
+  const fitAll = force => { for (const r of rows.values()) if (r.li.isConnected) r.fit(force); };   // 메모 칸의 높이 (다 넣은 뒤 한꺼번에)
   const dayOf = li => (D.todos.find(t => t.id === li.dataset.id) || {}).day;
   // 끌어 놓은 뒤: 그 날의 모든 할 일 가운데 지금 보이는 것들의 자리만 새 순서로 바꿔 보냄
   function moved(li) {
@@ -116,13 +119,15 @@
   function addBar() {
     const name = el('input', { maxlength: 200, required: true, autocomplete: 'off', placeholder: '할 일', 'aria-label': '새 할 일' }), base = () => (view === 'today' || view === 'done' ? D.today : '');
     let date = FR.date('마감일', '', null, { none: '마감일 없음' }), touched = false; date.addEventListener('pick', () => { touched = true; });
-    const who = FR.people('담당', [], [], ids => { chosen = ids; }); let chosen = null;
-    const f = FR.form({ class: 'add card' }, [name, date, who, el('button', { class: 'btn main' }, '추가')], async () => {
-      const v = name.value, ids = chosen || [D.me]; await act('todoAdd', { name: v, due: date.read(), people: ids, list: D.lists.some(g => g.id === view) ? view : '' });
-      if (name.value === v) name.value = ''; chosen = null; touched = false; f.day(); f.put(); name.focus();
+    const who = FR.people('담당', [], [], ids => { chosen = ids; f.put(); }); let chosen = null;
+    const mark = FR.pickNew('구분', '구분 없음', () => { marked = true; }, addList); let marked = false;
+    const f = FR.form({ class: 'add card' }, [name, date, mark, who, el('button', { class: 'btn main' }, '추가')], async () => {
+      const v = name.value, ids = chosen || [D.me], list = mark.hidden ? '' : mark.read(), from = view; await act('todoAdd', { name: v, due: date.read(), people: ids, list });
+      if (name.value === v) name.value = ''; chosen = null; touched = marked = false; f.day(); f.put(); name.focus();
       if (!ids.includes(D.me)) FR.toast('「맡긴 일」 에 넣었습니다.');
+      else if (from === 'none' ? list : list !== from && D.lists.some(g => g.id === from)) FR.toast(`「${(D.lists.find(g => g.id === list) || { name: '구분 없음' }).name}」 에 넣었습니다.`);
     });
-    f.put = () => who.put(D.members, chosen || [D.me], D.me); f.day = () => { if (!touched) date.put(base()); }; f.dirty = () => !!name.value.trim(); return f;
+    f.put = () => { who.put(D.members, chosen || [D.me], D.me); mark.put(D.lists, marked ? mark.read() : view); mark.hidden = !(chosen || [D.me]).includes(D.me); }; f.day = () => { if (!touched) date.put(base()); }; f.dirty = () => !!name.value.trim(); return f;
   }
 
   // ---------- 창 ----------
@@ -151,9 +156,10 @@
   FR.start(async box => {
     main = box; view = FR.store.get('todoView') || 'today'; openId = temp = new URLSearchParams(location.search).get('open') || '';
     D = await FR.call('todoGet', { open: openId });
-    tabs = el('div', { class: 'picks', role: 'group', 'aria-label': '목록' }); list = el('div', { class: 'todobox' }); add = addBar();
-    main.replaceChildren(FR.bar('나의 할일', btn('삭제된 할 일', trashOpen), btn('구분', listsOpen)), add, tabs, list);
+    tabs = el('div', { class: 'tabs', role: 'group', 'aria-label': '목록' }); const more = el('button', { class: 'pick new', type: 'button', onclick: () => FR.addName(more, '새 구분', addList) }, icon('plus'), '구분 추가'); list = el('div', { class: 'todobox' }); add = addBar();
+    main.replaceChildren(FR.bar('나의 할일', btn('삭제된 할 일', trashOpen), btn('구분', listsOpen)), add, el('div', { class: 'picks' }, tabs, more), list);
     add.day(); sync(); if (openId) openOne();
+    new ResizeObserver(() => requestAnimationFrame(() => { if (list.offsetWidth !== seenW) { seenW = list.offsetWidth; fitAll(); } })).observe(list); document.fonts.addEventListener('loadingdone', () => fitAll(true));
     const quiet = () => !document.hidden && !busy && !document.querySelector('dialog,.pop,.dragging');
     const again = () => { if (quiet()) act('todoGet').catch(() => {}); };
     document.addEventListener('visibilitychange', again); setInterval(again, 60e3);   // 다른 사람이 고친 것을 받음
